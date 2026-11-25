@@ -39,10 +39,17 @@ body{background:var(--color-bg);color:var(--color-fg);font-family:var(--font-ant
 <script>
 // Minimal stand-in for the dashboard runtime: loads data/*.json and redraws on data, params or width change.
 (function(){
-  const IDS=['periods','kpi','funnel','capacity','intensity','msg_distribution','dynamics','channels','refs','bucket_channels'];
+  const IDS=['periods','kpi','funnel','capacity','intensity','msg_distribution','dynamics','dynamics_daily','channels','refs','bucket_channels','unutil_reasons','combo_funnel','over_max'];
+  const calcs=[];
   const store={}, subs=[]; let params={period:'4w',channel:'all'};
   IDS.forEach((id)=>{store[id]={status:'loading',data:[],columns:[],meta:[]};});
-  const run=()=>subs.forEach((f)=>{try{f();}catch(e){console.error(e);}});
+  const recalc=()=>calcs.forEach((c)=>{
+    if(c.inputs.every((i)=>store[i]&&store[i].status==='ok')){
+      if(store[c.id]&&store[c.id].status==='ok'&&c.done===c.inputs.map((i)=>store[i].data.length).join())return;
+      try{const d=c.fn(...c.inputs.map((i)=>store[i].data));store[c.id]={status:'ok',data:d,columns:d.length?Object.keys(d[0]):[],meta:[]};c.done=c.inputs.map((i)=>store[i].data.length).join();}catch(e){console.error(e);store[c.id]={status:'error',data:[],columns:[],meta:[],message:String(e)};}
+    }
+  });
+  const run=()=>{recalc();subs.forEach((f)=>{try{f();}catch(e){console.error(e);}});};
   window.dash={
     data:(id)=>store[id]||{status:'missing',data:[],columns:[],meta:[]},
     onData:(fn)=>{subs.push(fn);try{fn();}catch(e){console.error(e);}},
@@ -50,7 +57,7 @@ body{background:var(--color-bg);color:var(--color-fg);font-family:var(--font-ant
     setParams:(p)=>{params={...params,...p};run();},
     resetParams:()=>{params={period:'4w',channel:'all'};run();},
     colors:['#1f7a74','#4fa8f0','#9a6bf0','#e0a11b','#4a3fd9','#e08a2e','#ec6a5a','#5b6478'],
-    calc:()=>{}, loader:()=>{}, refresh:()=>{}, setLink:()=>{},
+    calc:(id,o)=>{calcs.push({id,inputs:o.inputs,fn:o.fn});store[id]={status:'loading',data:[],columns:[],meta:[]};}, loader:()=>{}, refresh:()=>{}, setLink:()=>{},
   };
   IDS.forEach((id)=>fetch('data/'+id+'.json').then((r)=>{if(!r.ok)throw new Error(r.status);return r.json();})
     .then((d)=>{store[id]={status:'ok',data:d,columns:d.length?Object.keys(d[0]):[],meta:[]};run();})
@@ -62,6 +69,7 @@ body{background:var(--color-bg);color:var(--color-fg);font-family:var(--font-ant
 <body>
 <div id="dash-root">
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 .cb{--cb-teal:#1f7a74;--cb-blue:#4fa8f0;--cb-purple:#9a6bf0;--cb-amber:#e0a11b;--cb-indigo:#4a3fd9;--cb-orange:#e08a2e;--cb-coral:#ec6a5a;--cb-slate:#5b6478;--cb-green:#2e8b6e;--cb-teal-soft:color-mix(in srgb,var(--cb-teal) 12%,transparent);--cb-amber-soft:color-mix(in srgb,var(--cb-amber) 14%,transparent)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .cb{--cb-teal:#4db6ac;--cb-blue:#6bb8f5;--cb-purple:#b08cf7;--cb-amber:#edb443;--cb-indigo:#8a80f0;--cb-orange:#f0a25a;--cb-coral:#f2877a;--cb-slate:#9aa3b5;--cb-green:#5cc49a}}
 [data-theme=dark] .cb{--cb-teal:#4db6ac;--cb-blue:#6bb8f5;--cb-purple:#b08cf7;--cb-amber:#edb443;--cb-indigo:#8a80f0;--cb-orange:#f0a25a;--cb-coral:#f2877a;--cb-slate:#9aa3b5;--cb-green:#5cc49a}
@@ -191,7 +199,7 @@ body{background:var(--color-bg);color:var(--color-fg);font-family:var(--font-ant
 .cb-take{max-width:none;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
 .cb .cb-take b{color:var(--color-fg)}
 .cb-row{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--cds-gap-md)}
-.cb-c8{grid-column:span 8}.cb-c7{grid-column:span 7}.cb-c5{grid-column:span 5}.cb-c4{grid-column:span 4}
+.cb-c6{grid-column:span 6}.cb-c8{grid-column:span 8}.cb-c7{grid-column:span 7}.cb-c5{grid-column:span 5}.cb-c4{grid-column:span 4}
 .cb .cb-card{padding:var(--cds-pad-md);gap:var(--cds-gap-xs)}
 .cb-kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr))}
 .cb .cb-kval{font-size:calc(var(--cds-font-size-title)*1.05)}
@@ -226,7 +234,7 @@ body{background:var(--color-bg);color:var(--color-fg);font-family:var(--font-ant
 .cb-captable tr.cb-grp th:first-child{text-align:left}
 .cb-captable td.cb-sep,.cb-captable th.cb-sep{border-left:1px solid var(--color-border-line)}
 .cb{position:relative}
-.cb-drawer{position:absolute;right:0;width:min(32rem,100%);height:40rem;min-height:18rem;z-index:20;transition:top .12s linear,height .12s linear;background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);box-shadow:var(--cds-shadow-popover),-8px 0 24px rgba(0,0,0,.08);overflow:hidden}
+.cb-drawer{position:absolute;right:0;width:min(32rem,100%);height:40rem;min-height:18rem;z-index:100;transition:top .12s linear,height .12s linear;background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);box-shadow:var(--cds-shadow-popover),-8px 0 24px rgba(0,0,0,.08);overflow:hidden}
 @media (prefers-reduced-motion:no-preference){.cb-drawer:not([hidden]){animation:cb-slide var(--cds-dur-slow) var(--cds-ease-out)}}
 @keyframes cb-slide{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
 .cb-sgin{position:absolute;inset:0;overflow:auto;padding:var(--cds-pad-md);display:flex;flex-direction:column;gap:var(--cds-gap-sm)}
@@ -268,7 +276,7 @@ body{background:var(--color-bg);color:var(--color-fg);font-family:var(--font-ant
 .cb-hdet{display:flex;flex-direction:column;gap:var(--cds-gap-xs);border-top:1px solid var(--color-border-line);padding-top:var(--cds-pad-sm)}
 .cb-hdet:empty{display:none}
 .cb-hdtab .cb-mcell{min-width:7rem;text-align:right}
-.cb .cb-card{border-radius:12px}
+.cb .cb-card{border-radius:8px}
 .cb .cb-kval{font-family:var(--font-anthropic-sans);font-weight:600;letter-spacing:-.01em}
 .cb .cb-good{color:var(--cb-green)}.cb .cb-bad,.cb .cb-crit{color:var(--cb-coral)}
 .cb .cb-seg button[aria-pressed=true]{background:var(--cb-teal);color:#fff}
@@ -322,61 +330,207 @@ body{background:var(--color-bg);color:var(--color-fg);font-family:var(--font-ant
 .cb-dpill.down{color:var(--cb-coral);background:color-mix(in srgb,var(--cb-coral) 14%,transparent)}
 .cb-dpill.flat{color:var(--color-fg-muted);background:var(--cds-chart-grid)}
 .cb .cb-kdelta .cb-dverdict{color:var(--color-fg-muted)}
-@container (max-width:900px){.cb-c8,.cb-c7,.cb-c5,.cb-c4{grid-column:1/-1}}
+/* insight chip */
+.cb-insight{position:relative;display:inline-flex;align-items:flex-start;margin-left:auto;background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.cb-insight:hover,.cb-insight.open{border-color:color-mix(in srgb,var(--cb-teal) 55%,var(--color-border-line))}
+.cb-intxt{min-width:0}
+.cb-innav{display:flex;align-items:center;gap:2px;padding:0 4px;border-left:1px solid var(--color-border-line);align-self:stretch;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);white-space:nowrap}
+.cb-inarr{font:inherit;font-size:1rem;line-height:1;width:1.4rem;height:1.4rem;border:0;border-radius:6px;background:none;color:var(--color-fg-muted);cursor:pointer}
+.cb-inarr:hover:not(:disabled){background:var(--cds-chart-grid);color:var(--color-fg)}
+.cb-inarr:disabled{opacity:.35;cursor:default}
+.cb-incnt{font-variant-numeric:tabular-nums;min-width:2.4rem;text-align:center}
+.cb-inbtn{font:inherit;font-size:var(--cds-font-size-caption);display:inline-flex;align-items:flex-start;gap:.45rem;min-width:0;max-width:min(30rem,60vw);padding:6px 8px;border:0;background:none;color:var(--color-fg);cursor:pointer;text-align:left;line-height:1.3}
+.cb-inbtn:hover{border-color:var(--cb-teal)}
+.cb .cb-inbtn b{color:var(--cb-coral);font-weight:600;white-space:nowrap}
+.cb-inico{width:15px;height:15px;color:var(--cb-teal);flex:none;margin-top:1px}
+.cb-inlab{font-weight:600;color:var(--cb-teal)}
+.cb-inpop{display:none;position:absolute;top:100%;right:0;z-index:60;width:min(36rem,90vw);padding-top:6px}
+.cb-inbox{display:flex;flex-direction:column;gap:2px;background:var(--cds-surface-popover);border:1px solid var(--cds-border);border-radius:8px;box-shadow:var(--cds-shadow-popover);padding:6px}
+.cb-insight.open .cb-inpop,.cb-insight:hover .cb-inpop,.cb-insight:focus-within .cb-inpop{display:block}
+.cb-initem{display:flex;gap:.6rem;align-items:flex-start;padding:7px 8px;border-radius:6px;cursor:pointer;font-size:var(--cds-font-size-caption);line-height:1.45;color:var(--color-fg)}
+.cb-initem:hover{background:var(--cds-chart-grid)}
+.cb-initem.cur{background:var(--cb-teal-soft)}
+.cb-initem .cb-ini{flex:none;width:1.25rem;height:1.25rem;border-radius:50%;display:inline-grid;place-items:center;font-size:.7rem;font-variant-numeric:tabular-nums;color:var(--color-fg-muted);border:1px solid var(--color-border-line);margin-top:1px}
+.cb-initem.cur .cb-ini{background:var(--cb-teal);border-color:var(--cb-teal);color:#fff}
+.cb-inbox .cb-note{padding:4px 8px 2px;border-top:1px solid var(--color-border-line);margin-top:4px}
+/* unutilized reasons */
+.cb .cb-rpop{left:auto;right:0;width:min(25rem,85vw);gap:6px}
+.cb-rhead{font-weight:var(--cds-font-weight-medium);color:var(--color-fg);margin-top:2px}
+.cb-ritem{display:flex;flex-direction:column;gap:3px}
+.cb-ritem .cb-kv > span:first-child{line-height:1.3}
+.cb-rval{white-space:nowrap}
+.cb .cb-rval b{font-weight:600}
+.cb-rtrack{height:5px;border-radius:3px;background:var(--cds-chart-grid)}
+.cb-rtrack i{display:block;height:100%;border-radius:3px;background:var(--cb-coral)}
+/* availability chart */
+.cb-fcrow{padding:3px 4px;border-radius:6px}
+.cb-fcrow.key{background:var(--cb-teal-soft)}
+.cb-fcb span{color:var(--color-fg)}
+.cb-avstack{height:10px;border-radius:4px;margin-top:3px;width:82%}
+.cb-avcap{font-size:.72rem;line-height:1.2}
+#cb-avcombo{grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));border-top:1px solid var(--color-border-line);padding-top:var(--cds-pad-sm)}
+/* funnel loss */
+.cb-fbarw{display:grid;grid-template-columns:minmax(0,1fr) 3.4rem;align-items:center;gap:6px;min-width:0}
+.cb-floss{font-size:var(--cds-font-size-caption);color:var(--cb-coral);white-space:nowrap}
+.cb-floss.worst{font-weight:700}
+/* distribution by channel */
+.cb-dch td,.cb-dch th{text-align:right}
+.cb-dch td:first-child{white-space:nowrap}
+.cb-dch .cb-sw{border-radius:50%;width:.6rem;height:.6rem;vertical-align:.05em}
+.cb-dch td.zero{color:var(--color-fg-muted)}
+.cb-dch .cb-mcell i{opacity:.3;left:3px}
+.cb .cb-top{flex-wrap:nowrap;align-items:center}
+.cb .cb-ttl{min-width:0}
+.cb-col{display:flex;flex-direction:column;gap:var(--cds-gap-md);min-width:0}
+.cb-avn{display:flex;flex-direction:column;gap:5px}
+.cb-avnlab{font-size:var(--cds-font-size-caption);color:var(--color-fg)}
+.cb .cb-avbar{height:8px;border-radius:3px}
+.cb-avlg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.cb-avit{display:inline-flex;align-items:center;gap:.35rem}
+.cb .cb-avit b{color:var(--color-fg);font-weight:600}
+.cb-avit.crit,.cb .cb-avit.crit b{color:var(--cb-coral)}
+.cb-avit .cb-sw{border-radius:50%;width:.6rem;height:.6rem}
+.cb-avt th.key,.cb-avt td.key{background:var(--cb-teal-soft)}
+.cb-avt th.key{color:var(--cb-teal)}
+.cb-avt .cb-mcell i{opacity:.28;left:3px}
+.cb-avt{table-layout:fixed;width:100%;min-width:40rem}
+.cb-avt th:first-child,.cb-avt td:first-child{width:11.5rem}
+.cb-avt th:not(:first-child),.cb-avt td:not(:first-child){width:calc((100% - 11.5rem)/6)}
+.cb-avt th{white-space:normal;overflow-wrap:anywhere}
+@container (max-width:700px){.cb .cb-top{flex-wrap:wrap}.cb-insight{margin-left:0}}
+.cb-combo{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--color-border-line);padding-top:var(--cds-pad-sm);margin-top:var(--cds-pad-xs)}
+.cb-combohead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+.cb .cb-combosum{max-width:none;line-height:1.45}
+.cb .cb-combosum b{color:var(--color-fg);font-weight:600}
+.cb-combof{display:flex;flex-direction:column;gap:4px}
+.cb-cfrow{display:grid;grid-template-columns:minmax(0,12rem) minmax(3rem,1fr) 5.2rem 3.6rem;gap:8px;align-items:center;font-size:var(--cds-font-size-caption)}
+.cb-cfbar{height:8px;border-radius:3px;background:var(--cds-chart-grid);position:relative}
+.cb-cfbar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--cb-teal)}
+.cb-cfname{line-height:1.25}
+.cb .cb-combosum{margin-top:var(--cds-pad-xs)}
+.cb-chtog{display:inline-flex;align-items:center;gap:.4rem;border:1px solid var(--color-border-line);background:transparent;color:var(--color-fg);border-radius:8px;padding:2px 9px 2px 7px;font:inherit;cursor:pointer;line-height:1.3}
+.cb-chtog .cb-sw{border-radius:50%;width:.7rem;height:.7rem}
+.cb-chtog[aria-pressed=true]{border-color:var(--chc);background:color-mix(in srgb,var(--chc) 14%,transparent)}
+.cb-chtog[aria-pressed=false] .cb-sw{background:transparent!important;outline:1.5px solid var(--cds-chart-axis);outline-offset:-1.5px}
+.cb-chtog:focus-visible{outline:2px solid var(--cb-teal);outline-offset:1px}
+.cb-avt tr.cb-bundle td{border-top:2px solid var(--color-border-line)}
+.cb-avt .cb-chname{display:inline-flex;align-items:center;gap:.4rem}
+.cb-avt .cb-chname .cb-sw{border-radius:50%;width:.7rem;height:.7rem}
+@container (max-width:900px){.cb-c8,.cb-c7,.cb-c6,.cb-c5,.cb-c4{grid-column:1/-1}}
+
+.cb-fhead,.cb-frow{grid-template-columns:minmax(21.5rem,23rem) minmax(3rem,1fr) 5.2rem 4.6rem 6rem 5rem 7rem}
+.cb-fhead span{white-space:nowrap}
+.cb-fname{flex-wrap:nowrap;white-space:nowrap}
+.cb-fname > span:nth-child(2){flex:0 0 auto}
+@container (max-width:640px){.cb-fname{flex-wrap:wrap;white-space:normal}.cb-fhead,.cb-frow{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.cb-split{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:var(--cds-gap-lg)}
+.cb-splitl,.cb-splitr{display:flex;flex-direction:column;gap:var(--cds-gap-sm);min-width:0}
+.cb-splitr{border-left:1px solid var(--color-border-line);padding-left:var(--cds-gap-lg)}
+@container (max-width:900px){.cb-split{grid-template-columns:1fr}.cb-splitr{border-left:0;padding-left:0;border-top:1px solid var(--color-border-line);padding-top:var(--cds-pad-sm)}}
+.cb-zrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 12px}
+.cb-zoom{display:inline-flex;gap:4px}
+.cb-zoom button{min-width:28px;height:28px;padding:0 8px;border:1px solid var(--color-border-line);background:transparent;color:var(--color-fg);border-radius:8px;font:inherit;line-height:1;cursor:pointer}
+.cb-zoom button:hover:not(:disabled){border-color:var(--cb-teal);color:var(--cb-teal)}
+.cb-zoom button:disabled{opacity:.35;cursor:default}
+.cb-zoom button:focus-visible{outline:2px solid var(--cb-teal);outline-offset:1px}
+.cb{--cs-valid:#129aa6;--cs-tg:#d6479a;--cs-policy:#8d6e63;--cs-sent:#8fb339;--cs-rest:#8e2f3f}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .cb{--cs-valid:#3dc3cf;--cs-tg:#ee7fb8;--cs-policy:#b99a8f;--cs-sent:#b2d35f;--cs-rest:#d1687c}}
+[data-theme=dark] .cb{--cs-valid:#3dc3cf;--cs-tg:#ee7fb8;--cs-policy:#b99a8f;--cs-sent:#b2d35f;--cs-rest:#d1687c}
+.cb-brow{display:grid;grid-template-columns:minmax(0,1fr) 5.4rem;gap:8px;align-items:center}
+.cb-brow b{text-align:right;font-weight:600}
+.cb .cb-bullet{padding-bottom:0;gap:5px}
+.cb-bullets{gap:var(--cds-gap-md)}
+.cb-btrack i.cb-hat{background:repeating-linear-gradient(135deg,var(--hc) 0 2px,transparent 2px 5px);border-radius:0 4px 4px 0;min-width:0}
+.cb-bleg{display:inline-flex;gap:14px;flex-wrap:wrap}
+.cb-bleg i{display:inline-block;width:1.1rem;height:.6rem;border-radius:2px;margin-right:.35rem;vertical-align:.05em}
+.cb .cb-bullet{gap:3px}
+.cb-bullets{gap:var(--cds-gap-sm)}
+.cb-btrack{height:10px}
+.cb-dch{table-layout:fixed;width:100%;min-width:34rem}
+.cb-dch th:first-child,.cb-dch td:first-child{width:9rem;text-align:left}
+.cb-dch th:nth-last-child(-n+2),.cb-dch td:nth-last-child(-n+2){width:9.5rem}
+.cb-dch td.over{background:color-mix(in srgb,var(--color-fg) 4%,transparent);color:var(--color-fg-muted);opacity:.55}
+.cb-dch td.cb-mxc{border-left:1px solid var(--color-border-line);white-space:nowrap}
+.cb-dch tr.cb-total td{font-weight:500}
+#cb-chips{gap:4px}
+#cb-chips .cb-chip{min-height:0;height:22px;padding:0 .5rem;gap:.35rem;font-size:var(--cds-font-size-caption);line-height:1;border-width:1px}
+#cb-chips .cb-chip .cb-sw{width:.55rem;height:.55rem}
+.cb-dch .cb-abs{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);line-height:1.2}
+.cb-dch td.cb-mcell{padding-top:3px;padding-bottom:3px}
+.cb-avt .cb-abs{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);line-height:1.2}
+.cb-cohrow .cb-cohnote{flex:1 1 18rem;margin:0}
+.cb-fname{padding-right:1.25rem}
+.cb-inbtn{align-self:stretch;border-radius:8px 0 0 8px}
+.cb-inbtn:hover{background:var(--cds-chart-grid)}
+.cb-inbtn{align-items:center;width:min(38rem,60vw);max-width:none;height:2.25rem;padding:0 8px;box-sizing:border-box;overflow:hidden}
+.cb-inbtn .cb-intxt{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cb-inico{margin-top:0}
+.cb-innav{width:7rem;justify-content:space-between;box-sizing:border-box}
+.cb-initem .cb-ini{cursor:pointer}
+.cb-initem .cb-ini:hover{border-color:var(--cb-teal);color:var(--cb-teal)}
+.cb-initem.cur .cb-ini:hover{color:#fff}
+@container (max-width:700px){.cb-inbtn{width:calc(100vw - 9rem)}}
+.cb .cb-head{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"t i" "f i";column-gap:var(--cds-gap-lg);row-gap:var(--cds-gap-sm);align-items:center}
+.cb-head > .cb-ttl{grid-area:t}.cb-head > .cb-filters{grid-area:f}
+.cb-head > .cb-insight{grid-area:i;align-self:stretch;margin-left:0;width:min(34rem,46vw);align-items:stretch}
+.cb-insight .cb-inbtn{flex:1 1 auto;min-width:0;width:auto;height:auto;flex-direction:column;align-items:flex-start;justify-content:center;gap:.3rem;padding:8px 12px;overflow:hidden;border-radius:8px 0 0 8px}
+.cb-inhead{display:inline-flex;align-items:center;gap:.4rem}
+.cb-insight .cb-inbtn .cb-intxt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow:hidden;text-overflow:clip;font-size:var(--cds-font-size-body);line-height:1.35;width:100%}
+.cb-innav{align-items:center}
+@container (max-width:700px){.cb .cb-head{grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "f" "i"}.cb-head > .cb-insight{width:100%}}
+.cb-tip .cb-kv{display:grid;grid-template-columns:minmax(0,1fr) 5.6rem 3.4rem;column-gap:.6rem;align-items:baseline}
+.cb-tip .cb-kv > span:nth-child(2),.cb-tip .cb-kv > span:nth-child(3){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cb{--font-anthropic-sans:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;--font-anthropic-serif:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;font-feature-settings:'tnum' 1,'cv11' 1}
+.cb button,.cb input,.cb select,.cb svg text{font-family:inherit}
+.cb h1{font-weight:600;letter-spacing:-.01em}
 </style>
 
 
 <div class="cb">
  <header class="cb-head">
-  <div class="cb-top">
    <div class="cb-ttl"><h1>Динамика и доступность клиентской базы</h1><span class="cb-demo">демо-данные</span></div>
-   <div class="cb-filters">
-    <div class="cb-fgroup"><span class="cb-flabel">Период</span><div class="cb-seg" id="cb-period" role="group" aria-label="Период"></div></div>
-    <div class="cb-fgroup"><span class="cb-flabel">Канал</span><div class="cb-seg" id="cb-channel" role="group" aria-label="Канал"></div></div>
+   <div class="cb-insight" id="cb-insight">
+    <button type="button" class="cb-inbtn" id="cb-inbtn" aria-expanded="false" aria-controls="cb-inpop"></button>
+    <div class="cb-innav"><button type="button" class="cb-inarr" id="cb-inprev" aria-label="Предыдущий вывод">‹</button><span class="cb-incnt" id="cb-incnt"></span><button type="button" class="cb-inarr" id="cb-innext" aria-label="Следующий вывод">›</button></div>
+    <div class="cb-inpop" id="cb-inpop" role="region" aria-label="Все выводы"><div class="cb-inbox"><div id="cb-inlist"></div><p class="cb-note" id="cb-range"></p></div></div>
    </div>
+  <div class="cb-filters">
+   <div class="cb-fgroup"><span class="cb-flabel">Период</span><div class="cb-seg" id="cb-period" role="group" aria-label="Период"></div></div>
+   <div class="cb-fgroup"><span class="cb-flabel">Канал</span><div class="cb-seg" id="cb-channel" role="group" aria-label="Канал"></div></div>
   </div>
  </header>
- <p class="cb-take"><span id="cb-take">—</span> <span id="cb-range"></span></p>
 
  <div class="cb-kpis" id="cb-kpis"></div>
 
- <div class="cb-card" id="capacity">
-  <div class="cb-chead"><h3>Ёмкость по каналам</h3></div>
-  <div class="cb-scroll"><table class="cb-caph" id="cb-cap"></table></div>
+ <div class="cb-row">
+  <div class="cb-card cb-c12" id="funnel">
+    <div class="cb-chead"><h3>Воронка доступности</h3><span class="cb-note cb-flegend"><span><i class="cb-lgsw cb-lg-cur"></i>— выбранный период</span> &nbsp; <span><i class="cb-lgsw" style="background:var(--color-fg-muted);opacity:.45"></i>— предыдущий период</span></span></div>
+    <div class="cb-cohrow"><div class="cb-seg" id="cb-cohort" role="group" aria-label="Клиенты"></div><p class="cb-note cb-cohnote" id="cb-cohnote"></p></div>
+    <div class="cb-fhead"><span>Шаг</span><span></span><span class="cb-r">Клиентов</span><span class="cb-r">Потеря</span><span class="cb-r">К пред. шагу</span><span class="cb-r">К первому</span><span class="cb-r">К пред. периоду</span></div>
+    <div class="cb-funnel" id="cb-funnel"></div>
+   </div>
  </div>
 
  <div class="cb-row">
-  <div class="cb-card cb-c7" id="funnel">
-   <div class="cb-chead"><h3>Воронка доступности</h3><span class="cb-note cb-flegend"><span><i class="cb-lgsw cb-lg-cur"></i>— выбранный период</span> &nbsp; <span><i class="cb-lgsw" style="background:var(--color-fg-muted);opacity:.45"></i>— предыдущий период</span></span></div>
-   <div class="cb-cohrow"><div class="cb-seg" id="cb-cohort" role="group" aria-label="Клиенты"></div></div>
-   <p class="cb-note cb-cohnote" id="cb-cohnote"></p>
-   <div class="cb-fhead"><span>Шаг</span><span></span><span class="cb-r">Клиентов</span><span class="cb-r">К пред. шагу</span><span class="cb-r">К первому</span><span class="cb-r">Потеря</span><span class="cb-r">К пред. периоду</span></div>
-   <div class="cb-funnel" id="cb-funnel"></div>
-  </div>
-  <div class="cb-card cb-c5" id="funnel-channels">
-   <div class="cb-chead"><h3>Воронка по каналам</h3><span class="cb-note">Доля от всей базы</span></div>
-   <div class="cb-scroll"><table id="cb-matrix"></table></div>
-  </div>
- </div>
-
- <div class="cb-row">
-  <div class="cb-card cb-c12" id="dynamics">
-   <div class="cb-chead"><h3>Динамика по неделям</h3><span class="cb-note"><i style="display:inline-block;width:.9em;height:.9em;border-radius:2px;background:var(--cds-chart-grid);border:1px solid var(--color-border-line);vertical-align:-.12em;margin-right:.35em" aria-hidden="true"></i>— выбранный период</span></div>
+  <div class="cb-card cb-c5" id="dynamics">
+   <div class="cb-chead"><h3>Динамика по неделям</h3></div>
    <div class="cb-chips" id="cb-chips" role="group" aria-label="Области графика"></div>
    <div class="cb-dyn" id="cb-dyn" data-source="dynamics"></div>
   </div>
+
+  <div class="cb-card cb-c7" id="funnel-channels">
+    <div class="cb-chead"><h3>Доступность по каналам</h3><span class="cb-note">% от всей базы на конец периода</span></div>
+    <div class="cb-avn"><div class="cb-kv"><span class="cb-avnlab" id="cb-avnlab">Сколько каналов доступно клиенту</span></div><div class="cb-capbar cb-avbar" id="cb-avbar"></div><div class="cb-avlg" id="cb-avlg"></div></div>
+    <div class="cb-scroll"><table class="cb-avt" id="cb-avail"></table></div>
+  </div>
  </div>
 
  <div class="cb-row">
-  <div class="cb-card cb-c5" id="structure">
-   <h3 id="cb-hist-note">Распределение коммуникаций на клиента</h3>
-   <p class="cb-note cb-hlg">% — доля доступных клиентов, получивших столько коммуникаций за период</p>
-   <div class="cb-hist" id="cb-hist"></div>
-   <div class="cb-hdet" id="cb-hdet"></div>
-   <div class="cb-bullets" id="cb-bullets"></div>
-   <div class="cb-chead"><span class="cb-note"><i style="display:inline-block;width:2px;height:.95em;background:var(--color-fg);vertical-align:-.12em;margin-right:.35em" aria-label="Засечка"></i>— среднее количество коммуникаций у клиентов, получивших минимум одну</span></div>
+  <div class="cb-card cb-c6" id="structure">
+   <h3 id="cb-hist-note">Распределение количества коммуникаций на клиента</h3>
+   <div class="cb-scroll"><table class="cb-dch" id="cb-hist"></table></div>
   </div>
-  <div class="cb-card cb-c7" id="details">
+  <div class="cb-card cb-c6" id="details">
    <div class="cb-chead"><h3>Детализированные данные</h3><span class="cb-note">Единицы и %; база процента — в подсказке к колонке</span></div>
    <div class="cb-scroll"><table id="cb-table"></table></div>
   </div>
@@ -385,7 +539,6 @@ body{background:var(--color-bg);color:var(--color-fg);font-family:var(--font-ant
  <p class="cb-foot" id="cb-built">—</p>
  <aside class="cb-drawer" id="segmenter" hidden role="dialog" aria-label="Сегментатор"><div class="cb-sgin" id="cb-sg"></div></aside>
 </div>
-
 
 <script>
 const $ = (s) => document.querySelector(s);
@@ -427,18 +580,18 @@ const STEPCH = {
 };
 const stepName = (key, ch) => (STEPCH[ch] && STEPCH[ch][key]) || STEPS[key][0];
 const SERIES = [
-  ['total', 'Всего клиентов', 'var(--color-fg-muted)'], ['valid', 'С корректным контактом', PAL[1]],
-  ['consent', 'С согласием (доступная база)', PAL[0]], ['tg', 'В целевых группах', PAL[2]],
-  ['policy', 'Прошли контактную политику', PAL[3]], ['sent', 'Отправлено', PAL[4]],
-  ['delivered', 'Доставлено', PAL[5]], ['unutilized', 'Неутилизированная доступная база', PAL[6]],
-  ['rest', 'Остаток: не вошли ни в один сегмент', PAL[7]],
+  ['total', 'Всего клиентов', 'var(--color-fg)'], ['valid', 'С корректным контактом', 'var(--cs-valid)'],
+  ['consent', 'С согласием (доступная база)', 'var(--cb-teal)'], ['tg', 'В целевых группах', 'var(--cs-tg)'],
+  ['policy', 'Прошли контактную политику', 'var(--cs-policy)'], ['sent', 'Отправлено', 'var(--cs-sent)'],
+  ['delivered', 'Доставлено', 'var(--cb-green)'], ['unutilized', 'Неутилизированная доступная база', 'var(--cb-coral)'],
+  ['rest', 'Доступны, но вне целевых групп', 'var(--cs-rest)'],
 ];
 const COMBO = { 'sms+email+push': 'SMS + Email + Push', 'email+push': 'Email + Push', 'sms+email': 'SMS + Email', 'sms+push': 'SMS + Push', push: 'Только Push', email: 'Только Email', sms: 'Только SMS', no_consent: 'Нет согласия (контакт есть)', no_contact: 'Нет корректного контакта' };
 const KPI = [
   ['total_base', 'Вся клиентская база', 'Уникальные клиенты на конец периода', 1],
   ['available_base', 'Доступная база', 'Доступен хотя бы один канал для маркетинговых коммуникаций', 1],
   ['tg_clients', 'Клиенты в целевых группах', 'Включены хотя бы в одну целевую группу запущенных кампаний', 1],
-  ['unutilized_base', 'Неутилизированная доступная база', 'Доступны и проходят контактную политику, но не получили ни одного сообщения', -1],
+  ['unutilized_base', 'Неутилизированная доступная база', 'Доступная база минус клиенты, которым отправлено хотя бы одно сообщение за период', -1],
   ['utilization_index', 'Индекс утилизации', 'Отправленные сообщения от максимума по контактной политике', 1],
 ];
 const state = { step: null, vis: new Set(['total', 'consent', 'tg', 'delivered', 'unutilized']) };
@@ -464,7 +617,14 @@ const seg = (box, opts, cur, name) => {
 function drawHead() {
   seg($('#cb-period'), PERIODS, P(), 'period');
   seg($('#cb-channel'), CHANNELS, CH(), 'channel');
-  const rg = $('#cb-range'), tk = $('#cb-take');
+  const rg = $('#cb-range'), lst = $('#cb-inlist'), btn = $('#cb-inbtn'), wrap = $('#cb-insight'), cnt = $('#cb-incnt');
+  wrap.classList.toggle('open', !!state.insOpen); btn.setAttribute('aria-expanded', String(!!state.insOpen));
+  if (!btn.dataset.bound) {
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', () => { state.insOpen = !state.insOpen; drawHead(); });
+    $('#cb-inprev').addEventListener('click', () => { state.insIdx = (state.insIdx || 0) - 1; drawHead(); });
+    $('#cb-innext').addEventListener('click', () => { state.insIdx = (state.insIdx || 0) + 1; drawHead(); });
+  }
   const per = dash.data('periods');
   rg.replaceChildren();
   if (per.status === 'ok') {
@@ -474,20 +634,84 @@ function drawHead() {
       cite(el('span', '', dfm.format(day(r.prev_start))), 'periods', 'prev_start', { period: P() }), ' – ',
       cite(el('span', '', dfm.format(day(r.prev_end))), 'periods', 'prev_end', { period: P() }));
   }
-  const f = dash.data('funnel');
-  if (f.status !== 'ok') { tk.textContent = '—'; return; }
-  const fr = f.data.filter((x) => x.period === P() && x.channel === CH() && (x.cohort || 'all') === 'all').sort((a, b) => a.step - b.step);
-  if (!fr.length) { tk.textContent = '—'; return; }
-  const w = (r, field, txt) => { const b = cite(el('b', '', txt), 'funnel', field, { period: P(), cohort: 'all', channel: CH(), step: r.step }); return b; };
-  const worst = fr.slice(1).reduce((a, b) => (+b.drop_abs > +a.drop_abs ? b : a));
-  tk.replaceChildren('Из ', w(fr[0], 'clients', big(fr[0].clients)), (CH() === 'all' ? ' клиентов для коммуникаций доступны ' : ' клиентов в канале ' + CHNAME[CH()] + ' доступны '), w(fr[2], 'clients', big(fr[2].clients)),
-    ' (', w(fr[2], 'conv_first', pct(fr[2].conv_first)), '). Больше всего клиентов теряется на шаге «' + stepName(worst.step_key, CH()) + '»: ',
-    w(worst, 'drop_abs', '−' + big(worst.drop_abs)), '.');
+  const ins = buildInsights();
+  const n = ins.length, idx = n ? (((state.insIdx || 0) % n) + n) % n : 0;
+  cnt.textContent = n ? (idx + 1) + ' / ' + n : '';
+  $('#cb-inprev').disabled = $('#cb-innext').disabled = n < 2;
+  if (!n) { lst.replaceChildren(); btn.replaceChildren(el('span', 'cb-inhead', '')); btn.firstChild.append(BULB.cloneNode(true), el('span', 'cb-inlab', 'Главное')); return; }
+  btn.replaceChildren(el('span', 'cb-inhead', ''), el('span', 'cb-intxt')); btn.firstChild.append(BULB.cloneNode(true), el('span', 'cb-inlab', 'Главное'));
+  btn.lastChild.append(...ins[idx].s);
+  btn.title = btn.lastChild.textContent;
+  lst.replaceChildren(...ins.map((x, i) => { const it = el('div', 'cb-initem' + (i === idx ? ' cur' : '')); it.tabIndex = 0; it.setAttribute('role', 'button'); it.append(el('span', 'cb-ini', String(i + 1)), el('span', '', '')); it.lastChild.append(...x.f); const pick = (e) => { if (e) { e.stopPropagation(); } state.insIdx = i; drawHead(); }; it.addEventListener('click', pick, true); it.firstChild.addEventListener('pointerdown', pick, true); it.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }); return it; }));
+}
+function buildInsights() {
+  const out = [], f = dash.data('funnel'), k = dash.data('kpi'), it = dash.data('intensity'), ur = dash.data('unutil_reasons');
+  const fw = (r, field, txt, coh) => cite(el('b', '', txt), 'funnel', field, { period: P(), cohort: coh || 'all', channel: CH(), step: r.step });
+  if (f.status === 'ok') {
+    const fr = f.data.filter((x) => x.period === P() && x.channel === CH() && (x.cohort || 'all') === 'all').sort((a, b) => a.step - b.step);
+    if (fr.length > 2) {
+      const worst = fr.slice(1).reduce((a, b) => (+b.drop_abs > +a.drop_abs ? b : a));
+      out.push({ s: ['Больше всего теряем на шаге «' + stepName(worst.step_key, CH()) + '»: ', fw(worst, 'drop_abs', '−' + big(worst.drop_abs))],
+        f: ['Из ', fw(fr[0], 'clients', big(fr[0].clients)), (CH() === 'all' ? ' клиентов для коммуникаций доступны ' : ' клиентов в канале ' + CHNAME[CH()] + ' доступны '), fw(fr[2], 'clients', big(fr[2].clients)),
+          ' (', fw(fr[2], 'conv_first', pct(fr[2].conv_first)), '). Больше всего клиентов теряется на шаге «' + stepName(worst.step_key, CH()) + '»: ', fw(worst, 'drop_abs', '−' + big(worst.drop_abs)), ' (', fw(worst, 'drop_pct', '−' + pct(worst.drop_pct)), ' к предыдущему шагу).'] });
+    }
+    const g = (coh) => f.data.find((x) => x.period === P() && x.channel === CH() && x.cohort === coh && +x.step === 3);
+    const nw = g('new'), ex = g('existing');
+    if (nw && ex) out.push({ s: ['Новые клиенты доступны на ', fw(nw, 'conv_first', pct(nw.conv_first), 'new'), ' против ', fw(ex, 'conv_first', pct(ex.conv_first), 'existing'), ' у существующих'],
+      f: ['Доля доступных для коммуникаций среди новых за период клиентов — ', fw(nw, 'conv_first', pct(nw.conv_first), 'new'), ', среди существующих — ', fw(ex, 'conv_first', pct(ex.conv_first), 'existing'), '. Разницу показывает переключатель «Новые за период / Существующие» в воронке доступности.'] });
+  }
+  if (k.status === 'ok') {
+    const kv = (m) => k.data.find((r) => r.period === P() && (r.channel || 'all') === CH() && r.metric === m);
+    const kw = (r, field, txt) => cite(el('b', '', txt), 'kpi', field, { period: P(), channel: CH(), metric: r.metric });
+    const av = kv('available_base'), tb = kv('total_base'), un = kv('unutilized_base');
+    if (av && tb) { const sg = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + p1.format(Math.abs(+v)) + '%';
+      out.push({ s: ['Доступная база ', kw(av, 'delta_pct', sg(av.delta_pct)), ', вся база ', kw(tb, 'delta_pct', sg(tb.delta_pct)), ' к пред. периоду'],
+        f: ['Вся клиентская база — ', kw(tb, 'value', big(tb.value)), ' (', kw(tb, 'delta_pct', sg(tb.delta_pct)), ' к предыдущему периоду), доступная для коммуникаций — ', kw(av, 'value', big(av.value)), ' (', kw(av, 'delta_pct', sg(av.delta_pct)), '). Если доступная база растёт медленнее всей, база растёт быстрее, чем компания получает возможность с ней взаимодействовать.'] }); }
+    if (un) {
+      const top = ur.status === 'ok' ? ur.data.filter((r) => r.period === P() && r.channel === CH()).sort((a, b) => b.share_pct - a.share_pct)[0] : null;
+      const tail = top ? [' Главная причина — «' + top.reason.charAt(0).toLowerCase() + top.reason.slice(1) + '»: ', cite(el('b', '', pct(top.share_pct)), 'unutil_reasons', 'share_pct', { period: P(), channel: CH(), reason_key: top.reason_key }), '.'] : [];
+      out.push({ s: [kw(un, 'value', big(un.value)), ' доступных клиентов не получили ни одной коммуникации'],
+        f: [kw(un, 'value', big(un.value)), ' клиентов доступны, но за период не получили ни одной коммуникации.', ...tail] });
+    }
+  }
+  if (it.status === 'ok' && CH() === 'all') {
+    const rows = it.data.filter((r) => r.period === P() && ['sms', 'email', 'push'].includes(r.channel));
+    if (rows.length) { const lo = rows.reduce((a, b) => (+b.utilization_pct < +a.utilization_pct ? b : a));
+      const iw = (r, f, txt) => cite(el('b', '', txt), 'intensity', f, { period: P(), channel: r.channel });
+      out.push({ s: ['Слабее всего используется ' + CHNAME[lo.channel] + ': ', iw(lo, 'utilization_pct', pct(lo.utilization_pct)), ' допустимого объёма'],
+        f: ['Индекс утилизации по каналам: ', ...rows.flatMap((r, i) => [i ? ', ' : '', CHNAME[r.channel] + ' — ', iw(r, 'utilization_pct', pct(r.utilization_pct))]), '. У ' + CHNAME[lo.channel] + ' самый большой резерв для дополнительных коммуникаций.'] }); }
+  }
+  return out;
+}
+const BULB = (() => { const t = document.createElement('template'); t.innerHTML = '<svg class="cb-inico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5a4.5 4.5 0 0 0-2.6 8.2c.4.3.6.7.6 1.1v.7h4v-.7c0-.4.2-.8.6-1.1A4.5 4.5 0 0 0 8 1.5zM6 13h4v1.2c0 .4-.3.8-.8.8H6.8c-.5 0-.8-.4-.8-.8z" fill="currentColor"/></svg>'; return t.content.firstChild; })();
+document.addEventListener('click', (e) => { if (state.insOpen && !e.target.closest('#cb-insight')) { state.insOpen = false; drawHead(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.insOpen) { state.insOpen = false; drawHead(); } });
+
+function addReasons(card, def) {
+  card.classList.add('cb-haspop', 'cb-popr'); card.tabIndex = 0;
+  card.querySelector('.cb-klabel').append(' ⓘ');
+  const pop = el('div', 'cb-pop cb-rpop');
+  pop.append(el('div', 'cb-muted', def + '.'), el('div', 'cb-rhead', 'Почему не получили коммуникаций'));
+  const ur = dash.data('unutil_reasons');
+  if (ur.status !== 'ok') { pop.append(el('div', 'cb-muted', '—')); card.append(pop); return; }
+  const rows = ur.data.filter((r) => r.period === P() && r.channel === CH()).sort((a, b) => a.order - b.order);
+  const max = d3.max(rows, (r) => +r.share_pct) || 1;
+  rows.forEach((r) => {
+    const w = { period: P(), channel: CH(), reason_key: r.reason_key };
+    const it = el('div', 'cb-ritem'), top = el('div', 'cb-kv'), nm = el('span', '', r.reason), v = el('span', 'cb-rval');
+    v.append(cite(el('b', '', nf.format(+r.clients)), 'unutil_reasons', 'clients', w), ' · ', cite(el('span', 'cb-muted', pct(r.share_pct)), 'unutil_reasons', 'share_pct', w));
+    top.append(nm, v);
+    const tr = el('div', 'cb-rtrack'), b = el('i'); b.style.width = (100 * r.share_pct / max) + '%'; tr.append(b);
+    it.append(top, tr); pop.append(it);
+  });
+  pop.append(el('div', 'cb-note', 'Справочно: причины в демо-данных условные.'));
+  card.append(pop);
 }
 
 function drawKpi() {
   const box = $('#cb-kpis');
   if (!ready(box, ['kpi', 'intensity'])) return;
+  dash.data('unutil_reasons');
   const rows = dash.data('kpi').data.filter((r) => r.period === P() && (r.channel || 'all') === CH());
   const inten = dash.data('intensity').data.filter((r) => r.period === P());
   box.replaceChildren(...KPI.map(([key, label, def, dir]) => {
@@ -506,7 +730,8 @@ function drawKpi() {
     d.title = dir > 0 ? 'Рост этого показателя — хорошо' : 'Снижение этого показателя — хорошо';
     card.append(v, d);
     if (isPct) { const m = el('div', 'cb-meter'); const i = el('i'); i.style.width = Math.min(100, +r.value) + '%'; i.style.background = C0; m.append(i); card.append(m); }
-    if (key !== 'tg_clients') card.title = def;
+    if (key !== 'tg_clients' && key !== 'unutilized_base') card.title = def;
+    if (key === 'unutilized_base') addReasons(card, def);
     if (key === 'tg_clients') {
       card.classList.add('cb-haspop'); card.tabIndex = 0;
       card.querySelector('.cb-klabel').append(' ⓘ');
@@ -523,24 +748,116 @@ function drawKpi() {
 }
 
 const comboName = (c) => CH() === 'all' ? (COMBO[c] || c) : c === 'no_consent' ? 'Нет согласия в ' + CHNAME[CH()] + ' (контакт есть)' : c === 'no_contact' ? 'Нет корректного контакта в ' + CHNAME[CH()] : (COMBO[c] || c);
-function drawCap() {
-  const box = $('#cb-cap');
-  if (!ready(box, ['capacity'])) return;
-  const all = dash.data('capacity').data.filter((r) => r.period === P() && (r.channel || 'all') === CH());
-  const rows = all.filter((r) => r.combo !== 'total').sort((a, b) => (b.channels > 0) - (a.channels > 0) || b.channels - a.channels || b.clients - a.clients);
-  const tot = all.find((r) => r.combo === 'total');
-  const max = d3.max(rows, (r) => +r.share_pct) || 1;
-  const w = (r) => ({ period: P(), channel: CH(), combo: r.combo });
-  const h = el('tr'); h.append(el('th', '', 'Каналы'));
-  rows.forEach((r) => h.append(el('th', r.channels == 0 ? 'cb-crit' : '', comboName(r.combo))));
-  h.append(el('th', 'cb-sep', 'Итого'));
-  const p = el('tr'); p.append(el('td', 'cb-muted', '% базы'));
-  rows.forEach((r) => { const td = el('td', 'cb-mcell'), bg = el('i'); bg.style.width = (100 * r.share_pct / max) + '%'; bg.style.background = r.channels == 0 ? CRIT : C0; td.append(bg, cite(el('span', '', pct(r.share_pct)), 'capacity', 'share_pct', w(r))); p.append(td); });
-  p.append(el('td', 'cb-sep'));
-  const n = el('tr'); n.append(el('td', 'cb-muted', 'Клиентов'));
-  rows.forEach((r) => { const td = el('td'); td.append(cite(el('span', '', nf.format(+r.clients)), 'capacity', 'clients', w(r))); n.append(td); });
-  const tt = el('td', 'cb-sep'); if (tot) tt.append(cite(el('b', '', nf.format(+tot.clients)), 'capacity', 'clients', w(tot))); n.append(tt);
-  box.replaceChildren(h, p, n);
+const CHC = { all: 'var(--cb-slate)', total: 'var(--cb-slate)', sms: 'var(--cb-blue)', email: 'var(--cb-purple)', push: 'var(--cb-amber)' };
+const AVSTEP = { valid: 'Контакт', consent: 'Согласие', tg: 'В целевых группах', policy: 'Контактная политика', sent: 'Отправлено', delivered: 'Доставлено' };
+const NCH = [[3, '3 канала', 'var(--cs-tg)'], [2, '2 канала', 'color-mix(in srgb,var(--cs-tg) 62%,var(--color-panel))'], [1, '1 канал', 'color-mix(in srgb,var(--cs-tg) 32%,var(--color-panel))'], [0, 'Недоступны', 'var(--cb-coral)']];
+dash.calc('cap_by_n', {
+  title: 'Клиенты по числу каналов',
+  description: 'Сумма сочетаний каналов с одинаковым числом доступных каналов; 0 — нет согласия или корректного контакта.',
+  inputs: ['capacity'],
+  fn: (capacity) => {
+    const m = new Map();
+    capacity.forEach((r) => {
+      if (r.combo === 'total') return;
+      const n = Math.max(0, +r.channels), key = r.period + '|' + (r.channel || 'all') + '|' + n;
+      const o = m.get(key) || { period: r.period, channel: r.channel || 'all', n, clients: 0, share_pct: 0 };
+      o.clients += +r.clients; o.share_pct = Math.round((o.share_pct + +r.share_pct) * 10) / 10; m.set(key, o);
+    });
+    return [...m.values()];
+  },
+});
+dash.calc('cap_channel', {
+  title: 'Доступность канала для всей базы',
+  description: 'Для выбранного канала: доступны (корректный контакт и согласие), нет согласия (контакт есть), нет корректного контакта. Доли от всей базы.',
+  inputs: ['capacity'],
+  fn: (capacity) => {
+    const out = [];
+    capacity.filter((r) => r.combo === 'total' && r.channel && r.channel !== 'all').forEach((t) => {
+      out.push({ period: t.period, channel: t.channel, state: 'available', clients: +t.consent_clients, share_pct: Math.round(1000 * +t.consent_clients / +t.clients) / 10 });
+      capacity.filter((r) => r.period === t.period && r.channel === t.channel && (r.combo === 'no_consent' || r.combo === 'no_contact')).forEach((r) => out.push({ period: r.period, channel: r.channel, state: r.combo, clients: +r.clients, share_pct: +r.share_pct }));
+    });
+    return out;
+  },
+});
+const CCH = [['sms', 'SMS'], ['email', 'Email'], ['push', 'Push']];
+dash.calc('combo_base', {
+  title: 'Связка каналов: доля от всей базы по шагам',
+  description: 'Клиенты связки на шаге ÷ все клиенты базы (шаг 1 воронки по всем каналам).',
+  inputs: ['combo_funnel', 'funnel'],
+  fn: (cf, fu) => {
+    const tot = new Map(fu.filter((r) => +r.step === 1 && (r.channel || 'all') === 'all' && r.cohort === 'all').map((r) => [r.period, +r.clients]));
+    return cf.filter((r) => tot.get(r.period)).map((r) => ({ period: r.period, combo: r.combo, step: +r.step, step_key: r.step_key, clients: +r.clients, share_base_pct: Math.round(1000 * +r.clients / tot.get(r.period)) / 10 }));
+  },
+});
+function drawCombo(t) {
+  if (!state.combo) state.combo = new Set(['sms', 'email', 'push']);
+  const sum = { replaceChildren() {}, textContent: '' };
+  if (CH() !== 'all') { sum.textContent = 'Связки каналов доступны при фильтре «Все каналы».'; return; }
+  const key = CCH.map(([c]) => c).filter((c) => state.combo.has(c)).join('+');
+  const d = dash.data('combo_funnel'), b = dash.data('combo_base');
+  if (d.status !== 'ok' || b.status !== 'ok') { sum.textContent = '—'; return; }
+  const rows = d.data.filter((r) => r.period === P() && r.combo === key);
+  const c0 = rows.find((r) => r.step_key === 'consent');
+  if (!c0) { sum.textContent = '—'; return; }
+  const w = (r) => ({ period: P(), combo: key, step: r.step });
+  const name = COMBO[key] || key;
+  const tr = el('tr', 'cb-bundle'), td0 = el('td'); td0.append(el('span', '', state.combo.size === 1 ? 'Только ' + name.replace('Только ', '') : 'Связка: ' + name));
+  td0.title = 'Клиенты, у которых доступны ровно эти каналы. Доля — от всей базы'; tr.append(td0);
+  Object.keys(AVSTEP).forEach((k) => {
+    const sk = k === 'valid' ? 'consent' : k, td = el('td', 'cb-mcell' + (k === 'consent' ? ' key' : '')), r = rows.find((x) => x.step_key === sk), br = b.data.find((x) => x.period === P() && x.combo === key && x.step_key === sk);
+    if (r && br) { const bg = el('i'); bg.style.width = Math.min(100, br.share_base_pct) + '%'; bg.style.background = 'var(--cb-teal)'; td.append(bg, cite(el('span', '', nf.format(+br.clients)), 'combo_base', 'clients', { period: P(), combo: key, step: br.step }), el('br'), cite(el('small', 'cb-abs', pct(br.share_base_pct)), 'combo_base', 'share_base_pct', { period: P(), combo: key, step: br.step }));
+      td.title = nf.format(+r.clients) + ' клиентов · ' + pct(r.share_combo_pct) + ' от связки' + (k === 'valid' ? '. Канал доступен только при корректном контакте и согласии, поэтому у клиентов связки контакт есть всегда' : ''); } else td.append(el('span', 'cb-muted', '—'));
+    tr.append(td);
+  });
+  t.append(tr);
+  const few = state.combo.size < 3;
+  sum.replaceChildren('Связка «' + name.replace('Только ', '') + '» — клиенты, у которых доступны ровно ' + (state.combo.size > 1 ? 'эти каналы' : 'этот канал') + ': ', cite(el('b', '', nf.format(+c0.clients)), 'combo_funnel', 'clients', w(c0)),
+    ' — ', cite(el('b', '', pct(c0.share_base_pct)), 'combo_funnel', 'share_base_pct', w(c0)), ' базы, ', cite(el('b', '', pct(c0.share_avail_pct)), 'combo_funnel', 'share_avail_pct', w(c0)), ' доступной.',
+    ...(few ? [' Хотя бы ' + (state.combo.size > 1 ? 'эти каналы' : 'этот канал') + ': ', cite(el('b', '', nf.format(+c0.atleast_clients)), 'combo_funnel', 'atleast_clients', w(c0)), ' (', cite(el('span', '', pct(c0.atleast_share_base_pct)), 'combo_funnel', 'atleast_share_base_pct', w(c0)), ' базы).'] : []),
+    ' Отметьте каналы в первом столбце. Доли в строке связки — от всей базы; наведите на ячейку, чтобы увидеть число клиентов и долю от связки.');
+}
+function drawAvail(all) {
+  state.availAll = all;
+  const bar = $('#cb-avbar'), lg = $('#cb-avlg'), t = $('#cb-avail');
+  const one = CH() !== 'all';
+  $('#cb-avnlab').textContent = one ? 'Доступность канала ' + CHNAME[CH()] + ' для всей базы' : 'Сколько каналов доступно клиенту';
+  bar.replaceChildren(); lg.replaceChildren();
+  let segs = [];
+  if (one) {
+    const cc = dash.data('cap_channel'), rr = cc.status === 'ok' ? cc.data.filter((r) => r.period === P() && r.channel === CH()) : [];
+    segs = [['available', 'Доступен', CHC[CH()], false], ['no_consent', 'Нет согласия', 'color-mix(in srgb,' + CHC[CH()] + ' 35%,var(--color-panel))', false], ['no_contact', 'Нет корректного контакта', 'var(--cb-coral)', true]]
+      .map(([k, label, color, crit]) => ({ r: rr.find((x) => x.state === k), label, color, crit, src: 'cap_channel', w: { period: P(), channel: CH(), state: k } }));
+  } else {
+    const cn = dash.data('cap_by_n'), nrows = cn.status === 'ok' ? cn.data.filter((r) => r.period === P() && r.channel === CH()) : [];
+    segs = NCH.map(([n, label, color]) => ({ r: nrows.find((x) => +x.n === n), label, color, crit: n === 0, src: 'cap_by_n', w: { period: P(), channel: CH(), n } }));
+  }
+  segs.forEach(({ r, label, color, crit, src, w }) => {
+    if (!r) return;
+    const sgm = el('i'); sgm.style.width = r.share_pct + '%'; sgm.style.background = color; sgm.title = label + ': ' + pct(r.share_pct) + ' · ' + nf.format(+r.clients) + ' клиентов'; bar.append(sgm);
+    const it = el('span', 'cb-avit' + (crit ? ' crit' : '')), sw = el('span', 'cb-sw'); sw.style.background = color;
+    it.append(sw, label + ' ', cite(el('b', '', nf.format(+r.clients)), src, 'clients', w), el('span', 'cb-muted', ' · '), cite(el('span', 'cb-muted', pct(r.share_pct)), src, 'share_pct', w)); it.title = nf.format(+r.clients) + ' клиентов'; lg.append(it);
+  });
+  if (!state.combo) state.combo = new Set(['sms', 'email', 'push']);
+  const MCH = CH() === 'all' ? CHANNELS : CHANNELS.filter(([c]) => c === CH());
+  const keys = Object.keys(AVSTEP);
+  const head = el('tr'); head.append(el('th', '', 'Канал'), ...keys.map((k) => { const th = el('th', k === 'consent' ? 'key' : '', AVSTEP[k]); th.title = stepName(k, CH()); return th; }));
+  t.replaceChildren(head, ...MCH.map(([c, label]) => {
+    const tr = el('tr', c === 'all' ? 'cb-total' : ''), td0 = el('td');
+    if (CH() === 'all' && c !== 'all') {
+      const b = el('button', 'cb-chtog'), sw = el('span', 'cb-sw'); b.type = 'button'; b.style.setProperty('--chc', CHC[c]); sw.style.background = CHC[c]; b.append(sw, label);
+      b.setAttribute('aria-pressed', String(state.combo.has(c))); b.title = 'Включить канал в связку';
+      b.addEventListener('click', () => { if (state.combo.has(c)) { if (state.combo.size > 1) state.combo.delete(c); } else state.combo.add(c); drawAvail(state.availAll); });
+      td0.append(b);
+    } else { const nm = el('span', 'cb-chname'), sw = el('span', 'cb-sw'); sw.style.background = CHC[c]; nm.append(sw, label); td0.append(nm); }
+    tr.append(td0);
+    keys.forEach((k) => {
+      const r = all.find((x) => x.channel === c && x.step_key === k), td = el('td', 'cb-mcell' + (k === 'consent' ? ' key' : ''));
+      if (r) { const bg = el('i'); bg.style.width = r.conv_first + '%'; bg.style.background = CHC[c]; td.append(bg, cite(el('span', '', nf.format(+r.clients)), 'funnel', 'clients', { period: P(), cohort: COH(), channel: c, step: r.step }), el('br'), cite(el('small', 'cb-abs', pct(r.conv_first)), 'funnel', 'conv_first', { period: P(), cohort: COH(), channel: c, step: r.step })); td.title = nf.format(+r.clients) + ' клиентов'; }
+      tr.append(td);
+    });
+    return tr;
+  }));
+  drawCombo(t);
 }
 
 const COH = () => state.cohort || 'all';
@@ -566,9 +883,9 @@ function drawCohort(allc) {
     ', из них без корректного контакта ', w(n2, 'drop_abs', nf.format(+n2.drop_abs), 'new'), ', без согласия ', w(n3, 'drop_abs', nf.format(+n3.drop_abs), 'new'), '.');
 }
 function drawFunnel() {
-  const box = $('#cb-funnel'), mx = $('#cb-matrix');
+  const box = $('#cb-funnel');
   document.querySelectorAll('.cb-lg-cur').forEach((e) => { e.style.background = C0; });
-  if (!ready(box, ['funnel'])) { drawSeg(null, []); mx.replaceChildren(); return; }
+  if (!ready(box, ['funnel'])) { drawSeg(null, []); $('#cb-avail').replaceChildren(); return; }
   const allc = dash.data('funnel').data.filter((r) => r.period === P());
   const all = allc.filter((r) => (r.cohort || 'all') === COH());
   drawCohort(allc);
@@ -582,32 +899,21 @@ function drawFunnel() {
     const bar = el('span', 'cb-fbar'), cur = el('i'), prev = el('i', 'prev');
     cur.style.width = r.conv_first + '%'; cur.style.background = C0; prev.style.width = r.prev_conv_first + '%';
     prev.title = 'Предыдущий период: ' + nf.format(+r.prev_clients); bar.append(cur, prev);
+    const bw = el('span', 'cb-fbarw'); bw.append(bar);
+    if (r.step > 1 && r.drop_pct != null) { const lo = cite(el('span', 'cb-floss' + (r === worst ? ' worst' : ''), '−' + pct(r.drop_pct)), 'funnel', 'drop_pct', where); lo.title = 'Потеря к предыдущему шагу'; bw.append(lo); } else bw.append(el('span'));
     const stat = (label, node) => { const s = el('span', 'cb-fstat'); s.append(el('small', '', label), node); return s; };
     const first = r.step === 1;
-    b.append(name, bar,
+    b.append(name, bw,
       stat('Клиентов', cite(el('span', '', nf.format(+r.clients)), 'funnel', 'clients', where)),
+      stat('Потеря', first ? el('span', 'cb-muted', '—') : cite(el('span', r === worst ? 'cb-crit' : '', '−' + nf.format(+r.drop_abs)), 'funnel', 'drop_abs', where)),
       stat('К пред. шагу', first ? el('span', 'cb-muted', '—') : cite(el('span', '', pct(r.conv_prev)), 'funnel', 'conv_prev', where)),
       stat('К первому', first ? el('span', 'cb-muted', '—') : cite(el('span', '', pct(r.conv_first)), 'funnel', 'conv_first', where)),
-      stat('Потеря', first ? el('span', 'cb-muted', '—') : cite(el('span', r === worst ? 'cb-crit' : '', '−' + nf.format(+r.drop_abs)), 'funnel', 'drop_abs', where)),
       stat('К пред. периоду', dcell(r, where)));
     b.addEventListener('click', () => { state.step = state.step === r.step_key ? null : r.step_key; drawFunnel(); });
     return b;
   }));
   drawSeg(rows.find((r) => r.step_key === state.step), rows);
-  // matrix
-  const MCH = CH() === 'all' ? CHANNELS : CHANNELS.filter(([c]) => c === CH());
-  const head = el('tr'); head.append(el('th', '', 'Шаг'));
-  MCH.forEach(([c, label]) => { const th = el('th'), b = el('button', '', label); b.type = 'button'; b.addEventListener('click', () => dash.setParams({ channel: c })); if (c === CH()) th.style.color = 'var(--color-fg)'; th.append(b); head.append(th); });
-  const body = Object.keys(STEPS).slice(1).map((k, i) => {
-    const tr = el('tr'); tr.append(el('td', 'cb-step', (i + 2) + '. ' + stepName(k, 'all')));
-    MCH.forEach(([c]) => { const ci = CHANNELS.findIndex(([x]) => x === c);
-      const r = all.find((x) => x.channel === c && x.step_key === k), td = el('td', 'cb-mcell');
-      if (r) { const bg = el('i'); bg.style.width = r.conv_first + '%'; bg.style.background = PAL[ci]; td.append(bg, cite(el('span', '', pct(r.conv_first)), 'funnel', 'conv_first', { period: P(), cohort: COH(), channel: c, step: r.step })); td.title = nf.format(+r.clients) + ' клиентов'; }
-      tr.append(td);
-    });
-    return tr;
-  });
-  mx.replaceChildren(head, ...body);
+  drawAvail(all);
 }
 
 const SGCOND = {
@@ -696,42 +1002,30 @@ function drawHdet(rows, ch) {
 }
 
 function drawStructure() {
-  const hb = $('#cb-hist'), bb = $('#cb-bullets'), ch = CH() === 'all' ? 'total' : CH();
-  $('#cb-hist-note').textContent = 'Распределение коммуникаций на клиента';
-  if (ready(hb, ['msg_distribution'])) {
-    const rows = dash.data('msg_distribution').data.filter((r) => r.period === P() && r.channel === ch).sort((a, b) => a.bucket_order - b.bucket_order);
-    const max = d3.max(rows, (r) => +r.share_pct) || 1;
-    hb.replaceChildren(...rows.map((r) => {
-      const col = el('div', 'cb-hcol'), bar = el('i');
-      bar.style.height = (100 * r.share_pct / max) + '%'; bar.style.background = r.bucket_order === 0 ? MUTED : C0; bar.style.flex = '0 1 ' + (100 * r.share_pct / max) + '%';
-      col.title = nf.format(+r.clients) + ' клиентов';
-      const on = state.bucket === +r.bucket_order;
-      col.tabIndex = 0; col.setAttribute('role', 'button'); col.setAttribute('aria-pressed', String(on));
-      if (state.bucket != null && !on) col.classList.add('dim');
-      const pick = () => { state.bucket = on ? null : +r.bucket_order; drawStructure(); };
-      col.addEventListener('click', pick); col.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
-      col.append(cite(el('span', '', pct(r.share_pct)), 'msg_distribution', 'share_pct', { period: P(), channel: ch, bucket_order: r.bucket_order }), bar, el('em', '', r.bucket));
-      return col;
-    }));
-    drawHdet(rows, ch);
-  } else $('#cb-hdet').replaceChildren();
-  if (ready(bb, ['intensity'])) {
-    const rows = dash.data('intensity').data.filter((r) => r.period === P());
-    bb.replaceChildren(...(CH() === 'all' ? ['total', 'sms', 'email', 'push'] : [CH()]).map((c) => {
-      const r = rows.find((x) => x.channel === c); const w = el('div', 'cb-bullet'); if (!r) return w;
-      const where = { period: P(), channel: c }, top = el('div', 'cb-kv'), left = el('span');
-      left.append(el('b', '', c === 'total' ? 'Все каналы' : CHNAME[c]), ' · ', cite(el('span', '', d2.format(+r.avg_per_available)), 'intensity', 'avg_per_available', where), ' из ', cite(el('span', '', nf.format(+r.max_per_client)), 'intensity', 'max_per_client', where), c === ch ? ' на клиента' : '');
-      const ut = el('span'); if (c === ch) ut.append(el('span', 'cb-muted', 'допустимый объём '));  ut.append(cite(el('span', '', pct(r.utilization_pct)), 'intensity', 'utilization_pct', where)); ut.title = 'Индекс утилизации: доля фактически отправленных коммуникаций от максимально допустимого объёма по правилам контактной политики';
-      top.append(left, ut);
-      const tr = el('div', 'cb-btrack'), bar = el('i'), tick = el('u');
-      bar.style.width = Math.min(100, +r.utilization_pct) + '%'; bar.style.background = C0; if (c !== ch) bar.style.opacity = '.55';
-      tick.style.left = Math.min(100, 100 * r.avg_per_reached / r.max_per_client) + '%'; { const pos = parseFloat(tick.style.left); tick.tabIndex = 0; tick.setAttribute('aria-label', 'Пояснение к засечке'); tick.classList.toggle('r', pos > 60); tick.classList.toggle('l', pos < 25);
-        tick.append(cite(el('span', 'cb-tickv', d2.format(+r.avg_per_reached)), 'intensity', 'avg_per_reached', where));
-        tick.dataset.tip = 'Засечка — в среднем ' + d2.format(+r.avg_per_reached) + ' сообщений на клиента, который получил хотя бы одно сообщение за период. Чем дальше засечка от полосы, тем сильнее коммуникации сосредоточены на части базы.'; }
-      tr.append(bar, tick);
-      w.append(top, tr); return w;
-    }));
-  }
+  const hb = $('#cb-hist');
+  if (!ready(hb, ['msg_distribution', 'intensity', 'over_max'])) return;
+  const data = dash.data('msg_distribution').data.filter((r) => r.period === P()), inten = dash.data('intensity').data.filter((r) => r.period === P()), overs = dash.data('over_max').data.filter((r) => r.period === P());
+  const chans = CH() === 'all' ? ['total', 'sms', 'email', 'push'] : [CH()];
+  const buckets = [...new Map(data.filter((r) => r.channel === chans[0]).sort((a, b) => a.bucket_order - b.bucket_order).map((r) => [r.bucket_order, r.bucket])).entries()];
+  const lo = (b) => parseInt(String(b), 10), hiOf = (b) => { const m = String(b).match(/[–-](\d+)/); return /\+$/.test(b) ? Infinity : m ? +m[1] : lo(b); };
+  const max = d3.max(data.filter((r) => chans.includes(r.channel) && +r.bucket_order > 0), (r) => +r.share_pct) || 1;
+  const head = el('tr'), thm = el('th', '', 'Допустимо'); thm.title = 'Максимальное число коммуникаций на одного клиента за период по правилам контактной политики';
+  const tho = el('th', '', 'Выше допустимого'); tho.title = 'Доля доступных клиентов канала, которым за период отправлено больше коммуникаций, чем допускает контактная политика';
+  head.append(el('th', '', 'Канал'), ...buckets.map(([, b]) => { const th = el('th', '', b); th.title = 'Клиентов, получивших ' + b + ' коммуникаций'; return th; }), thm, tho);
+  hb.replaceChildren(head, ...chans.map((c) => {
+    const ir = inten.find((x) => x.channel === c), mx = ir ? +ir.max_per_client : Infinity;
+    const tr = el('tr', c === 'total' ? 'cb-total' : ''), nm = el('td'), sw = el('span', 'cb-sw'); sw.style.background = CHC[c]; nm.append(sw, ' ', CHNAME[c]); tr.append(nm);
+    buckets.forEach(([bo, bl]) => {
+      const r = data.find((x) => x.channel === c && +x.bucket_order === +bo), over = lo(bl) > mx, td = el('td', 'cb-mcell' + (+bo === 0 ? ' zero' : '') + (over ? ' over' : '') + (mx >= lo(bl) && mx <= hiOf(bl) ? ' mxb' : ''));
+      if (r) { const bg = el('i'); bg.style.width = (+bo === 0 ? 0 : Math.min(100, 100 * r.share_pct / max)) + '%'; bg.style.background = CHC[c]; td.append(bg, cite(el('span', '', nf.format(+r.clients)), 'msg_distribution', 'clients', { period: P(), channel: c, bucket_order: bo }), el('br'), cite(el('small', 'cb-abs', pct(r.share_pct)), 'msg_distribution', 'share_pct', { period: P(), channel: c, bucket_order: bo })); td.title = nf.format(+r.clients) + ' клиентов' + (over ? ' · выше допустимого максимума' : ''); }
+      tr.append(td);
+    });
+    const tm = el('td', 'cb-mxc'); if (ir) tm.append(cite(el('b', '', nf.format(mx)), 'intensity', 'max_per_client', { period: P(), channel: c }), el('span', 'cb-muted', ' сообщ.')); tr.append(tm);
+    const orow = overs.find((x) => x.channel === c), to = el('td', 'cb-mxc');
+    if (orow) { const v = +orow.over_share_pct, f = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); to.append(cite(el('b', v > 0 ? 'cb-bad' : '', nf.format(+orow.over_clients)), 'over_max', 'over_clients', { period: P(), channel: c }), el('br'), cite(el('small', 'cb-abs', v === 0 ? '0%' : v < 0.01 ? '<0,01%' : f.format(v) + '%'), 'over_max', 'over_share_pct', { period: P(), channel: c })); to.title = nf.format(+orow.over_clients) + ' клиентов из ' + nf.format(+orow.available_clients) + ' доступных'; }
+    tr.append(to);
+    return tr;
+  }));
 }
 
 function drawDyn() {
@@ -741,41 +1035,47 @@ function drawDyn() {
     const sw = el('span', 'cb-sw'); sw.style.background = color; b.append(sw, label);
     b.addEventListener('click', () => { state.vis.has(k) ? state.vis.delete(k) : state.vis.add(k); drawDyn(); }); return b;
   }));
-  if (!ready(box, ['dynamics'])) return;
+  if (!ready(box, ['dynamics', 'dynamics_daily'])) return;
   box.replaceChildren();
   const W = box.clientWidth, H = 230; if (!W) return;
-  const data = dash.data('dynamics').data.filter((d) => (d.channel || 'all') === CH()), by = d3.group(data, (d) => d.series);
+  const DAYMS = 864e5, wkAll = dash.data('dynamics').data, wkMax = d3.max(wkAll, (d) => String(d.week).slice(0, 10)), wkMin = d3.min(wkAll, (d) => String(d.week).slice(0, 10));
+  const T0 = +day(wkMin), T1 = +day(wkMax), TMAX = T1 + 6 * DAYMS, MINSPAN = 6 * DAYMS;
+  const win = state.win || [T0, T1], span = win[1] - win[0], useDay = !!state.win && span <= 120 * DAYMS;
+  const SRC = useDay ? 'dynamics_daily' : 'dynamics', KF = useDay ? 'date' : 'week'; box.dataset.source = SRC; { const h = box.closest('.cb-card').querySelector('h3'); if (h) h.title = 'Колесо мыши — приблизить или отдалить, перетаскивание — сдвиг, двойной клик — сбросить. При сильном приближении данные показываются по дням.'; }
+  const zoomTo = (c, sp) => { sp = Math.max(MINSPAN, sp); if (sp >= (T1 - T0) * .999) { state.win = null; return; } let a = c - sp / 2, b = c + sp / 2; if (a < T0) { a = T0; b = a + sp; } if (b > TMAX) { b = TMAX; a = b - sp; } state.win = [a, b]; };
+  const zoomAt = (cur, f) => { const sp = Math.max(MINSPAN, span * f); if (sp >= (T1 - T0) * .999) { state.win = null; return; } const ratio = (cur - win[0]) / span; let a = cur - ratio * sp, b = a + sp; if (a < T0) { a = T0; b = a + sp; } if (b > TMAX) { b = TMAX; a = b - sp; } state.win = [a, b]; };
+  const pad = (useDay ? 1 : 7) * DAYMS, lo = new Date(win[0] - pad).toISOString().slice(0, 10), hi = new Date(win[1] + pad).toISOString().slice(0, 10);
+  const data = dash.data(SRC).data.filter((d) => (d.channel || 'all') === CH() && String(d[KF]).slice(0, 10) >= lo && String(d[KF]).slice(0, 10) <= hi), by = d3.group(data, (d) => d.series);
   const vis = SERIES.filter(([k]) => state.vis.has(k) && by.has(k));
   if (!vis.length) { box.append(el('div', 'cb-err cb-muted', 'Выберите хотя бы одну область')); box.firstChild.className = 'cb-note'; return; }
-  const weeks = [...new Set(data.map((d) => String(d.week).slice(0, 10)))].sort(), dates = weeks.map(day);
-  const val = new Map(vis.map(([k]) => [k, new Map(by.get(k).map((d) => [String(d.week).slice(0, 10), +d.clients]))]));
-  const ymax = d3.max(vis, ([k]) => d3.max([...val.get(k).values()])) || 1;
+  const weeks = [...new Set(data.map((d) => String(d[KF]).slice(0, 10)))].sort(), dates = weeks.map(day);
+  const totMap = new Map((by.get('total') || []).map((d) => [String(d[KF]).slice(0, 10), +d.clients]));
+  const val = new Map(vis.map(([k]) => [k, new Map(by.get(k).map((d) => [String(d[KF]).slice(0, 10), +d.clients]))]));
+  const ymax = d3.max(vis, ([k]) => d3.max([...val.get(k).entries()].filter(([w]) => +day(w) >= win[0] - pad && +day(w) <= win[1] + pad).map((e) => e[1]))) || 1;
   const svg = d3.select(box).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H).attr('role', 'img').attr('aria-label', 'Динамика клиентской базы по неделям');
   const y = d3.scaleLinear([0, ymax], [H - 28, 12]).nice(5), ticks = y.ticks(5);
   const gy = svg.append('g');
   const labels = gy.selectAll('text').data(ticks).join('text').attr('y', (d) => y(d)).attr('dy', '.32em').attr('text-anchor', 'end').text((d) => cf.format(d));
   const ml = Math.ceil(d3.max(labels.nodes(), (n) => n.getComputedTextLength()) || 30) + 8, mr = 12;
   labels.attr('x', ml - 6);
-  const x = d3.scaleUtc([dates[0], dates[dates.length - 1]], [ml, W - mr]);
+  const x = d3.scaleUtc([new Date(win[0]), new Date(win[1])], [ml, W - mr]);
   gy.selectAll('line').data(ticks).join('line').attr('x1', ml).attr('x2', W - mr).attr('y1', (d) => y(d)).attr('y2', (d) => y(d)).attr('stroke', (d) => (d === 0 ? 'var(--cds-chart-axis)' : 'var(--cds-chart-grid)')).attr('stroke-width', 1);
   const per = dash.data('periods');
   if (per.status === 'ok') {
     const r = per.data.find((p) => p.period === P());
-    if (r) { const x0 = Math.max(ml, x(day(r.start))); svg.insert('rect', ':first-child').attr('x', x0).attr('y', 12).attr('width', Math.max(0, W - mr - x0)).attr('height', H - 40).attr('fill', 'var(--cds-chart-grid)').attr('opacity', .6);
-      state.mark = { x0, weeks: r.weeks }; } else state.mark = null;
+    if (r) { const x0 = Math.max(ml, x(day(r.start))); state.mark = x(day(r.start)) >= ml ? { x0, weeks: r.weeks } : null; } else state.mark = null;
   }
   const stepN = Math.max(1, Math.ceil(dates.length / Math.max(2, Math.floor((W - ml) / 64))));
-  svg.append('g').selectAll('text').data(dates.filter((d, i) => (dates.length - 1 - i) % stepN === 0)).join('text').attr('x', (d) => x(d)).attr('y', H - 8).attr('text-anchor', (d) => (d === dates[dates.length - 1] ? 'end' : 'middle')).text((d) => dfm.format(d));
+  svg.append('g').selectAll('text').data(dates.filter((d, i) => (dates.length - 1 - i) % stepN === 0 && +d >= win[0] && +d <= win[1])).join('text').attr('x', (d) => x(d)).attr('y', H - 8).attr('text-anchor', (d) => (d === dates[dates.length - 1] ? 'end' : 'middle')).text((d) => dfm.format(d));
   const line = d3.line().x((d, i) => x(dates[i])).y((d) => y(d));
   const defs = svg.append('defs'), base = y(0);
+  defs.append('clipPath').attr('id', 'cbclip').append('rect').attr('x', ml).attr('y', 0).attr('width', W - ml - mr).attr('height', H);
   const area = d3.area().x((d, i) => x(dates[i])).y0(base).y1((d) => y(d));
   vis.forEach(([k, , color]) => {
-    const g = defs.append('linearGradient').attr('id', 'cbg-' + k).attr('x1', 0).attr('x2', 0).attr('y1', 0).attr('y2', 1);
-    [[0, .2], [.6, .06], [1, 0]].forEach(([o, op]) => g.append('stop').attr('offset', o).style('stop-color', color).attr('stop-opacity', op));
-    svg.append('path').attr('fill', 'url(#cbg-' + k + ')').attr('d', area(weeks.map((w) => val.get(k).get(w) ?? 0)));
+    svg.append('path').attr('clip-path', 'url(#cbclip)').attr('fill', 'none').attr('stroke-width', 1.75).attr('stroke-linecap', 'round').attr('stroke-linejoin', 'round').style('stroke', color).attr('d', line(weeks.map((w) => val.get(k).get(w) ?? 0)));
   });
-  vis.forEach(([k, , color]) => {
-    svg.append('path').attr('fill', 'none').attr('stroke-width', 1.75).attr('stroke-linecap', 'round').attr('stroke-linejoin', 'round').style('stroke', color).attr('d', line(weeks.map((w) => val.get(k).get(w) ?? 0)));
+  if (useDay && span <= 45 * DAYMS) vis.forEach(([k, , color]) => {
+    svg.append('g').attr('clip-path', 'url(#cbclip)').selectAll('circle').data(weeks).join('circle').attr('cx', (w) => x(day(w))).attr('cy', (w) => y(val.get(k).get(w) ?? 0)).attr('r', 2.5).style('fill', color);
   });
   if (state.mark) {
     const mk = svg.append('g').attr('pointer-events', 'none');
@@ -783,6 +1083,15 @@ function drawDyn() {
     mk.append('circle').attr('cx', state.mark.x0).attr('cy', H - 28).attr('r', 9).style('fill', 'var(--cb-teal)');
     mk.append('text').attr('x', state.mark.x0).attr('y', H - 28).attr('dy', '.35em').attr('text-anchor', 'middle').attr('class', 'cb-mktext').text(state.mark.weeks);
   }
+  const pxToSvg = (ev) => { const [px] = d3.pointer(ev, svg.node()); return px * (W / (svg.node().getBoundingClientRect().width || W)); };
+  const onWheel = (ev) => { ev.preventDefault(); const cur = +x.invert(pxToSvg(ev)); zoomAt(cur, ev.deltaY < 0 ? 0.8 : 1.25); drawDyn(); };
+  const onDown = (ev) => {
+    if (!state.win || ev.button > 0) return;
+    const x0 = ev.clientX, w0 = state.win.slice(), perPx = span / (((svg.node().getBoundingClientRect().width || W) / W) * (W - ml - mr)); let raf = 0;
+    const move = (e) => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; const dt = -(e.clientX - x0) * perPx; let a = w0[0] + dt, b = w0[1] + dt; if (a < T0) { a = T0; b = a + span; } if (b > TMAX) { b = TMAX; a = b - span; } state.win = [a, b]; drawDyn(); }); };
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  };
   const rule = svg.append('line').attr('y1', 12).attr('y2', H - 28).attr('stroke', 'var(--cds-chart-axis)').attr('stroke-width', 1).attr('visibility', 'hidden');
   const dots = svg.append('g');
   const tip = el('div', 'cb-tip'); tip.hidden = true; box.append(tip);
@@ -792,16 +1101,18 @@ function drawDyn() {
     rule.attr('x1', xi).attr('x2', xi).attr('visibility', 'visible');
     dots.selectAll('circle').data(vis).join('circle').attr('r', 3.5).attr('cx', xi).attr('cy', ([k]) => y(val.get(k).get(wk) ?? 0)).style('fill', ([, , c]) => c).attr('stroke', 'var(--color-panel)').attr('stroke-width', 1.5);
     const end = new Date(+dates[i] + 6 * 864e5);
-    tip.replaceChildren(el('div', 'cb-muted', 'Неделя ' + dfm.format(dates[i]) + ' – ' + dfm.format(end)), ...vis.slice().sort((a, b) => (val.get(b[0]).get(wk) ?? 0) - (val.get(a[0]).get(wk) ?? 0)).map(([k, label, color]) => {
+    tip.replaceChildren(el('div', 'cb-muted', useDay ? dfm.format(dates[i]) + ' ' + dates[i].getUTCFullYear() : 'Неделя ' + dfm.format(dates[i]) + ' – ' + dfm.format(end)), ...vis.slice().sort((a, b) => (val.get(b[0]).get(wk) ?? 0) - (val.get(a[0]).get(wk) ?? 0)).map(([k, label, color]) => {
       const kv = el('div', 'cb-kv'), l = el('span'), sw = el('span', 'cb-sw'); sw.style.background = color; l.append(sw, label);
-      kv.append(l, el('span', '', nf.format(val.get(k).get(wk) ?? 0))); return kv;
+      const v = val.get(k).get(wk) ?? 0, tv = totMap.get(wk), vs = el('span', '', nf.format(v));
+      kv.append(l, vs); if (tv) { const p = el('span', 'cb-muted cb-tpct', pct(100 * v / tv)); kv.append(p); } return kv;
     }));
+    tip.append(el('div', 'cb-muted cb-tcap', '% — от всех клиентов ' + (useDay ? 'в этот день' : 'на этой неделе')));
     tip.hidden = false;
     const tw = tip.offsetWidth, bw = box.clientWidth, cx = xi * (bw / W);
     tip.style.left = Math.max(0, Math.min(bw - tw, cx > bw / 2 ? cx - tw - 12 : cx + 12)) + 'px';
   };
   svg.append('rect').attr('x', ml).attr('y', 0).attr('width', W - ml - mr).attr('height', H).attr('fill', 'transparent')
-    .on('pointermove', show).on('pointerdown', show).on('pointerleave', () => { tip.hidden = true; rule.attr('visibility', 'hidden'); dots.selectAll('circle').remove(); });
+    .on('dblclick', () => { state.win = null; drawDyn(); }).on('wheel', onWheel).on('pointerdown.pan', onDown).on('pointermove', show).on('pointerdown', show).on('pointerleave', () => { tip.hidden = true; rule.attr('visibility', 'hidden'); dots.selectAll('circle').remove(); });
 }
 
 const TIP = { available: '% от клиентов с корректным контактом', policy_filtered: '% от включённых в целевые группы', sent: '% от доступных', delivered: '% от отправленных', unsubscribed: '% от доступных на начало периода', deleted: '% от базы канала на начало периода' };
@@ -812,7 +1123,7 @@ function drawTable() {
   const rows = dash.data('channels').data.filter((r) => r.period === P());
   const head = el('tr'); head.append(el('th', '', 'Канал'), ...cols.map(([f, l]) => { const th = el('th', '', l); if (TIP[f]) th.title = TIP[f]; return th; }));
   t.replaceChildren(head, ...(CH() === 'all' ? ['sms', 'email', 'push', 'total'] : [CH()]).map((c) => {
-    const r = rows.find((x) => x.channel === c), tr = el('tr', c === 'total' ? 'cb-total' : ''); tr.append(el('td', '', c === 'total' ? 'Total' : CHNAME[c]));
+    const r = rows.find((x) => x.channel === c), tr = el('tr', c === 'total' ? 'cb-total' : ''); { const td0 = el('td'), sw = el('span', 'cb-sw'); sw.style.background = CHC[c]; sw.style.borderRadius = '50%'; td0.append(sw, ' ', c === 'total' ? 'Total' : CHNAME[c]); tr.append(td0); }
     cols.forEach(([f, , p]) => {
       const td = el('td'); if (r) { const where = { period: P(), channel: c }; td.append(cite(el('span', '', nf.format(+r[f])), 'channels', f, where)); if (p) td.append(cite(el('span', 'cb-pct', pct(r[p])), 'channels', p, where)); }
       tr.append(td);
@@ -830,11 +1141,10 @@ function drawRefs() {
 }
 
 const INFO = {
-  capacity: 'Как считается: каждый клиент базы попадает ровно в одну колонку — по набору каналов, где у него есть и корректный контакт, и согласие. % — от всей базы на конец периода.\nЧто значит: в каких каналах база доступна для коммуникаций, сколько клиентов недоступны и почему.',
   funnel: 'Как считается: каждый шаг — клиенты, прошедшие все предыдущие условия. «К пред. шагу» и «К первому» — доля от предыдущего и от первого шага, «Потеря» — сколько клиентов выбыло на шаге, «К пред. периоду» — изменение доли от первого шага в процентных пунктах.\nЧто значит: где теряется база на пути от всех клиентов до доставленной коммуникации.',
-  'funnel-channels': 'Как считается: та же воронка отдельно по каждому каналу, в ячейке — доля от всей базы. «Все каналы» — клиент засчитывается, если условие выполнено хотя бы в одном канале.\nЧто значит: какой канал сильнее теряет клиентов и на каком шаге.',
+  'funnel-channels': 'Как считается: полоса сверху — вся база по числу каналов, в которых у клиента есть и корректный контакт, и согласие; «Недоступны» — ни одного такого канала. Таблица — воронка отдельно по каждому каналу, в ячейке доля от всей базы. «Связка каналов» — выберите каналы: показаны клиенты, у которых доступны ровно эти каналы, и их путь до доставленной коммуникации (% — от клиентов связки).\nЧто значит: сколько каналов реально есть у клиентов, в каком канале база теряется сильнее и как работает каждая связка.',
   dynamics: 'Как считается: число клиентов в каждой области на конец каждой недели; отправки и доставки — за неделю. Области вложены друг в друга, поэтому линии не складываются.\nЧто значит: как меняются размер базы, её доступность и охват коммуникациями во времени.',
-  structure: 'Как считается: доступные клиенты разбиты по числу коммуникаций, полученных за период. Полосы — среднее число коммуникаций на доступного клиента и доля от допустимого объёма по контактной политике; засечка — среднее у получивших хотя бы одну.\nЧто значит: насколько интенсивно и равномерно идут коммуникации. Клик по столбцу показывает, в каких каналах они были.',
+  structure: 'Как считается: для каждого канала доступные в нём клиенты разбиты по числу коммуникаций этого канала за период; % — от доступных в канале клиентов. Полосы ниже — среднее число коммуникаций на доступного клиента и доля от допустимого объёма по контактной политике; засечка — среднее у получивших хотя бы одну.\nЧто значит: насколько интенсивно и равномерно используется каждый канал.',
   details: 'Как считается: показатели по каждому каналу за период; Total — уникальные клиенты по всем каналам. База процента — в подсказке к заголовку колонки.\nЧто значит: структура базы и коммуникаций по каналам в цифрах.',
 };
 Object.entries(INFO).forEach(([id, tip]) => {
@@ -844,9 +1154,8 @@ Object.entries(INFO).forEach(([id, tip]) => {
   h.replaceWith(wrap); wrap.append(h, i);
 });
 
-dash.onData(() => { drawHead(); drawKpi(); drawCap(); drawFunnel(); drawStructure(); drawDyn(); drawTable(); drawRefs(); });
+dash.onData(() => { drawHead(); drawKpi(); drawFunnel(); drawStructure(); drawDyn(); drawTable(); drawRefs(); });
 </script>
-
 </div>
 </body>
 </html>
