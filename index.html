@@ -432,6 +432,7 @@ body{background:var(--color-bg);color:var(--color-fg);font-family:var(--font-ant
 .cb-avt .cb-mcell i{opacity:.28;left:3px}
 .cb-avt{table-layout:fixed;width:100%;min-width:34rem}
 .cb-avt td:first-child{white-space:normal}
+#cb-table tr.cb-total td{border-bottom:1px solid var(--color-border-line)}
 .cb-avt th,.cb-avt td{padding-inline:4px}
 .cb-avt th:first-child,.cb-avt td:first-child{padding-left:8px}
 .cb-avt th{overflow-wrap:normal;hyphens:none}
@@ -1248,7 +1249,7 @@ function drawTable() {
   const cols = [['clients', 'Кол-во клиентов'], ['available', 'Доступно к отправке', 'available_pct'], ['policy_filtered', 'Отсеяно политикой', 'policy_filtered_pct'], ['sent', 'Отправлено', 'sent_pct'], ['delivered', 'Доставлено', 'delivered_pct'], ['unsubscribed', 'Отписки', 'unsubscribed_pct'], ['deleted', 'Удаления', 'deleted_pct']];
   const rows = dash.data('channels').data.filter((r) => r.period === P());
   const head = el('tr'); head.append(el('th', '', 'Канал'), ...cols.map(([f, l]) => { const th = el('th', '', l); if (TIP[f]) th.title = TIP[f]; return th; }));
-  t.replaceChildren(head, ...(CH() === 'all' ? ['sms', 'email', 'push', 'total'] : [CH()]).map((c) => {
+  t.replaceChildren(head, ...(CH() === 'all' ? ['total', 'sms', 'email', 'push'] : [CH()]).map((c) => {
     const r = rows.find((x) => x.channel === c), tr = el('tr', c === 'total' ? 'cb-total' : ''); { const td0 = el('td'), sw = el('span', 'cb-sw'); sw.style.background = CHC[c]; sw.style.borderRadius = '50%'; td0.append(sw, ' ', c === 'total' ? 'Total' : CHNAME[c]); tr.append(td0); }
     cols.forEach(([f, , p]) => {
       const td = el('td'); if (r) { const where = { period: P(), channel: c }; td.append(cite(el('span', '', nf.format(+r[f])), 'channels', f, where)); if (p) td.append(cite(el('span', 'cb-pct', pct(r[p])), 'channels', p, where)); }
