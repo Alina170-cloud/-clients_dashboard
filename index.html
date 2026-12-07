@@ -1058,15 +1058,17 @@ function drawDyn() {
     const sw = el('span', 'cb-sw'); sw.style.background = color; b.append(sw, label);
     b.addEventListener('click', () => { state.vis.has(k) ? state.vis.delete(k) : state.vis.add(k); drawDyn(); }); return b;
   }));
-  if (!ready(box, ['dynamics', 'dynamics_daily'])) return;
+  if (!ready(box, ['dynamics', 'dynamics_daily', 'periods'])) return;
   box.replaceChildren();
   const W = box.clientWidth, H = 230; if (!W) return;
   const DAYMS = 864e5, wkAll = dash.data('dynamics').data, wkMax = d3.max(wkAll, (d) => String(d.week).slice(0, 10)), wkMin = d3.min(wkAll, (d) => String(d.week).slice(0, 10));
   const T0 = +day(wkMin), T1 = +day(wkMax), TMAX = T1 + 6 * DAYMS, MINSPAN = 6 * DAYMS;
-  const win = state.win || [T0, T1], span = win[1] - win[0], useDay = !!state.win && span <= 120 * DAYMS;
-  const SRC = useDay ? 'dynamics_daily' : 'dynamics', KF = useDay ? 'date' : 'week'; box.dataset.source = SRC; { const h = box.closest('.cb-card').querySelector('h3'); if (h) h.title = 'Колесо мыши — приблизить или отдалить, перетаскивание — сдвиг, двойной клик — сбросить. При сильном приближении данные показываются по дням.'; }
-  const zoomTo = (c, sp) => { sp = Math.max(MINSPAN, sp); if (sp >= (T1 - T0) * .999) { state.win = null; return; } let a = c - sp / 2, b = c + sp / 2; if (a < T0) { a = T0; b = a + sp; } if (b > TMAX) { b = TMAX; a = b - sp; } state.win = [a, b]; };
-  const zoomAt = (cur, f) => { const sp = Math.max(MINSPAN, span * f); if (sp >= (T1 - T0) * .999) { state.win = null; return; } const ratio = (cur - win[0]) / span; let a = cur - ratio * sp, b = a + sp; if (a < T0) { a = T0; b = a + sp; } if (b > TMAX) { b = TMAX; a = b - sp; } state.win = [a, b]; };
+  const pr = dash.data('periods').data.find((x) => x.period === P()), dflt = pr ? [Math.max(T0, +day(pr.start)), Math.min(TMAX, +day(pr.end))] : [T0, T1];
+  if (state.winPer !== P()) { state.win = null; state.winPer = P(); }
+  const win = state.win || dflt, span = win[1] - win[0], useDay = span <= 120 * DAYMS;
+  const SRC = useDay ? 'dynamics_daily' : 'dynamics', KF = useDay ? 'date' : 'week'; box.dataset.source = SRC; { const h = box.closest('.cb-card').querySelector('h3'); if (h) h.title = 'Колесо мыши — приблизить или отдалить, перетаскивание — сдвиг, двойной клик — вернуть выбранный период. Показан период из фильтра; при приближении (до 120 дней) данные идут по дням.'; }
+  const zoomTo = (c, sp) => { sp = Math.max(MINSPAN, sp); if (sp >= (T1 - T0) * .999) { state.win = [T0, T1]; return; } let a = c - sp / 2, b = c + sp / 2; if (a < T0) { a = T0; b = a + sp; } if (b > TMAX) { b = TMAX; a = b - sp; } state.win = [a, b]; };
+  const zoomAt = (cur, f) => { const sp = Math.max(MINSPAN, span * f); if (sp >= (T1 - T0) * .999) { state.win = [T0, T1]; return; } const ratio = (cur - win[0]) / span; let a = cur - ratio * sp, b = a + sp; if (a < T0) { a = T0; b = a + sp; } if (b > TMAX) { b = TMAX; a = b - sp; } state.win = [a, b]; };
   const pad = (useDay ? 1 : 7) * DAYMS, lo = new Date(win[0] - pad).toISOString().slice(0, 10), hi = new Date(win[1] + pad).toISOString().slice(0, 10);
   const data = dash.data(SRC).data.filter((d) => (d.channel || 'all') === CH() && String(d[KF]).slice(0, 10) >= lo && String(d[KF]).slice(0, 10) <= hi), by = d3.group(data, (d) => d.series);
   const vis = SERIES.filter(([k]) => state.vis.has(k) && by.has(k));
@@ -1086,7 +1088,7 @@ function drawDyn() {
   const per = dash.data('periods');
   if (per.status === 'ok') {
     const r = per.data.find((p) => p.period === P());
-    if (r) { const x0 = Math.max(ml, x(day(r.start))); state.mark = x(day(r.start)) >= ml ? { x0, weeks: r.weeks } : null; } else state.mark = null;
+    if (r) { const x0 = Math.max(ml, x(day(r.start))); state.mark = x(day(r.start)) > ml + 4 ? { x0, weeks: r.weeks } : null; } else state.mark = null;
   }
   const stepN = Math.max(1, Math.ceil(dates.length / Math.max(2, Math.floor((W - ml) / 64))));
   svg.append('g').selectAll('text').data(dates.filter((d, i) => (dates.length - 1 - i) % stepN === 0 && +d >= win[0] && +d <= win[1])).join('text').attr('x', (d) => x(d)).attr('y', H - 8).attr('text-anchor', (d) => (d === dates[dates.length - 1] ? 'end' : 'middle')).text((d) => dfm.format(d));
@@ -1109,8 +1111,8 @@ function drawDyn() {
   const pxToSvg = (ev) => { const [px] = d3.pointer(ev, svg.node()); return px * (W / (svg.node().getBoundingClientRect().width || W)); };
   const onWheel = (ev) => { ev.preventDefault(); const cur = +x.invert(pxToSvg(ev)); zoomAt(cur, ev.deltaY < 0 ? 0.8 : 1.25); drawDyn(); };
   const onDown = (ev) => {
-    if (!state.win || ev.button > 0) return;
-    const x0 = ev.clientX, w0 = state.win.slice(), perPx = span / (((svg.node().getBoundingClientRect().width || W) / W) * (W - ml - mr)); let raf = 0;
+    if (ev.button > 0) return;
+    const x0 = ev.clientX, w0 = win.slice(), perPx = span / (((svg.node().getBoundingClientRect().width || W) / W) * (W - ml - mr)); let raf = 0;
     const move = (e) => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; const dt = -(e.clientX - x0) * perPx; let a = w0[0] + dt, b = w0[1] + dt; if (a < T0) { a = T0; b = a + span; } if (b > TMAX) { b = TMAX; a = b - span; } state.win = [a, b]; drawDyn(); }); };
     const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
