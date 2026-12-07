@@ -861,7 +861,7 @@ function drawKpi() {
       const pop = el('div', 'cb-pop'); pop.append(el('div', 'cb-muted', 'Включены хотя бы в одну целевую группу запущенных кампаний. В среднем сообщений на клиента:'));
       (CH() === 'all' ? ['sms', 'email', 'push', 'total'] : [CH()]).forEach((c) => {
         const ir = inten.find((x) => x.channel === c); if (!ir) return;
-        const kv = el('div', 'cb-kv'); kv.append(el('span', '', c === 'total' ? 'Total' : CHNAME[c]), cite(el('span', '', d2.format(+ir.avg_per_tg_client)), 'intensity', 'avg_per_tg_client', { period: P(), channel: c }));
+        const kv = el('div', 'cb-kv'); kv.append(el('span', '', CHNAME[c]), cite(el('span', '', d2.format(+ir.avg_per_tg_client)), 'intensity', 'avg_per_tg_client', { period: P(), channel: c }));
         pop.append(kv);
       });
       card.append(pop);
@@ -1250,7 +1250,7 @@ function drawTable() {
   const rows = dash.data('channels').data.filter((r) => r.period === P());
   const head = el('tr'); head.append(el('th', '', 'Канал'), ...cols.map(([f, l]) => { const th = el('th', '', l); if (TIP[f]) th.title = TIP[f]; return th; }));
   t.replaceChildren(head, ...(CH() === 'all' ? ['total', 'sms', 'email', 'push'] : [CH()]).map((c) => {
-    const r = rows.find((x) => x.channel === c), tr = el('tr', c === 'total' ? 'cb-total' : ''); { const td0 = el('td'), sw = el('span', 'cb-sw'); sw.style.background = CHC[c]; sw.style.borderRadius = '50%'; td0.append(sw, ' ', c === 'total' ? 'Total' : CHNAME[c]); tr.append(td0); }
+    const r = rows.find((x) => x.channel === c), tr = el('tr', c === 'total' ? 'cb-total' : ''); { const td0 = el('td'), sw = el('span', 'cb-sw'); sw.style.background = CHC[c]; sw.style.borderRadius = '50%'; td0.append(sw, ' ', CHNAME[c]); tr.append(td0); }
     cols.forEach(([f, , p]) => {
       const td = el('td'); if (r) { const where = { period: P(), channel: c }; td.append(cite(el('span', '', nf.format(+r[f])), 'channels', f, where)); if (p) td.append(cite(el('span', 'cb-pct', pct(r[p])), 'channels', p, where)); }
       tr.append(td);
@@ -1272,7 +1272,7 @@ const INFO = {
   'funnel-channels': 'Как считается: полоса сверху — вся база по числу каналов, в которых у клиента есть и корректный контакт, и согласие; «Недоступны» — ни одного такого канала. Таблица — воронка отдельно по каждому каналу, в ячейке доля от всей базы. «Связка каналов» — выберите каналы: показаны клиенты, у которых доступны ровно эти каналы, и их путь до доставленной коммуникации (% — от клиентов связки).\nЧто значит: сколько каналов реально есть у клиентов, в каком канале база теряется сильнее и как работает каждая связка.',
   dynamics: 'Как считается: число клиентов в каждой области на конец каждой недели; отправки и доставки — за неделю. Области вложены друг в друга, поэтому линии не складываются.\nЧто значит: как меняются размер базы, её доступность и охват коммуникациями во времени.',
   structure: 'Как считается: для каждого канала доступные в нём клиенты разбиты по числу коммуникаций этого канала за период; % — от доступных в канале клиентов. Полосы ниже — среднее число коммуникаций на доступного клиента и доля от допустимого объёма по контактной политике; засечка — среднее у получивших хотя бы одну.\nЧто значит: насколько интенсивно и равномерно используется каждый канал.',
-  details: 'Как считается: показатели по каждому каналу за период; Total — уникальные клиенты по всем каналам. База процента — в подсказке к заголовку колонки.\nЧто значит: структура базы и коммуникаций по каналам в цифрах.',
+  details: 'Как считается: показатели по каждому каналу за период; «Все каналы» — уникальные клиенты по всем каналам. База процента — в подсказке к заголовку колонки.\nЧто значит: структура базы и коммуникаций по каналам в цифрах.',
 };
 Object.entries(INFO).forEach(([id, tip]) => {
   const card = document.getElementById(id), h = card && card.querySelector('h3'); if (!h) return;
