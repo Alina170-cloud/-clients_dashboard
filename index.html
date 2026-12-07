@@ -85,7 +85,28 @@ body{background:var(--color-bg);color:var(--color-fg);font-family:var(--font-ant
 .cb .cb-take b{font-weight:var(--cds-font-weight-medium)}
 .cb-demo{align-self:flex-start;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);border:1px dashed var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-xs) var(--cds-pad-sm)}
 .cb-filters{display:flex;flex-wrap:wrap;gap:var(--cds-gap-md);align-items:center}
-.cb-fgroup{display:flex;flex-wrap:wrap;gap:var(--cds-gap-xs);align-items:center}
+.cb-fgroup{display:flex;flex-wrap:wrap;gap:var(--cds-gap-xs);align-items:center;position:relative}
+.cb .cb-custnote{margin-left:var(--cds-gap-xs);max-width:none;white-space:nowrap}
+.cb-cal{position:absolute;top:calc(100% + 6px);left:0;z-index:70;background:var(--cds-surface-popover);border:1px solid var(--cds-border);border-radius:8px;box-shadow:var(--cds-shadow-popover);padding:12px;display:flex;flex-direction:column;gap:10px;width:max-content;max-width:calc(100vw - 32px)}
+.cb-calms{display:flex;gap:18px;flex-wrap:wrap}
+.cb-calm{display:flex;flex-direction:column;gap:4px}
+.cb-calh{display:flex;align-items:center;justify-content:space-between;min-height:26px;font-weight:var(--cds-font-weight-medium)}
+.cb-calnav{font:inherit;width:26px;height:26px;border:0;border-radius:6px;background:none;color:var(--color-fg);cursor:pointer;font-size:1rem;line-height:1}
+.cb-calnav:hover:not(:disabled){background:var(--cds-chart-grid)}
+.cb-calnav:disabled{opacity:.3;cursor:default}
+.cb-calg{display:grid;grid-template-columns:repeat(7,2rem)}
+.cb-calw{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);text-align:center;height:1.6rem;line-height:1.6rem}
+.cb-cald{font:inherit;font-size:var(--cds-font-size-caption);height:2rem;border:0;background:none;color:var(--color-fg);cursor:pointer;border-radius:0;padding:0;font-variant-numeric:tabular-nums}
+.cb-cald:disabled{opacity:.3;cursor:default}
+.cb-cald:hover:not(:disabled):not(.sel){background:var(--cds-chart-grid)}
+.cb-cald.in{background:var(--cb-teal-soft)}
+.cb-cald.sel{background:var(--cb-teal);color:#fff}
+.cb-cald.sel.s{border-radius:6px 0 0 6px}.cb-cald.sel.e{border-radius:0 6px 6px 0}.cb-cald.sel.s.e{border-radius:6px}
+.cb-calf{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:var(--cds-font-size-caption);border-top:1px solid var(--color-border-line);padding-top:10px}
+.cb-calbtns{display:inline-flex;gap:6px}
+.cb-calbtns button{font:inherit;font-size:var(--cds-font-size-caption);border:1px solid var(--color-border-line);background:var(--color-panel);color:var(--color-fg);border-radius:8px;padding:4px 12px;cursor:pointer}
+.cb-calbtns button.ok{background:var(--cb-teal);border-color:var(--cb-teal);color:#fff}
+.cb-calbtns button:disabled{opacity:.4;cursor:default}
 .cb-flabel{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin-right:var(--cds-gap-xs)}
 .cb-seg{display:inline-flex;border:1px solid var(--color-border-line);border-radius:var(--cds-radius);overflow:hidden}
 .cb-seg button{font:inherit;font-size:var(--cds-font-size-caption);color:var(--color-fg);background:var(--color-panel);border:0;border-right:1px solid var(--color-border-line);padding:var(--cds-pad-xs) var(--cds-pad-sm);cursor:pointer}
@@ -501,7 +522,7 @@ body{background:var(--color-bg);color:var(--color-fg);font-family:var(--font-ant
     <div class="cb-inpop" id="cb-inpop" role="region" aria-label="Все выводы"><div class="cb-inbox"><div id="cb-inlist"></div><p class="cb-note" id="cb-range"></p></div></div>
    </div>
   <div class="cb-filters">
-   <div class="cb-fgroup"><span class="cb-flabel">Период</span><div class="cb-seg" id="cb-period" role="group" aria-label="Период"></div></div>
+   <div class="cb-fgroup" id="cb-perwrap"><span class="cb-flabel">Период</span><div class="cb-seg" id="cb-period" role="group" aria-label="Период"></div><span class="cb-note cb-custnote" id="cb-custnote" hidden></span></div>
    <div class="cb-fgroup"><span class="cb-flabel">Канал</span><div class="cb-seg" id="cb-channel" role="group" aria-label="Канал"></div></div>
   </div>
  </header>
@@ -603,7 +624,79 @@ const KPI = [
 const state = { step: null, vis: new Set(['total', 'consent', 'tg', 'delivered', 'unutilized']) };
 window.cbState = state;
 
-const P = () => dash.params().period || '4w';
+const RAW = () => dash.params().period || '4w';
+const PRESET_DAYS = { '4w': 28, '12w': 84, '26w': 182 };
+const custLen = () => Math.round((+day(state.custom.end) - +day(state.custom.start)) / 864e5) + 1;
+const P = () => {
+  const p = RAW(); if (p !== 'custom') return p; if (!state.custom) return '4w';
+  const L = custLen(); return Object.keys(PRESET_DAYS).reduce((a, k) => (Math.abs(Math.log(L / PRESET_DAYS[k])) < Math.abs(Math.log(L / PRESET_DAYS[a])) ? k : a), '4w');
+};
+const perKey = () => RAW() + (RAW() === 'custom' && state.custom ? state.custom.start + state.custom.end : '');
+const periodRange = () => {
+  if (RAW() === 'custom' && state.custom) return { start: state.custom.start, end: state.custom.end, weeks: Math.max(1, Math.round(custLen() / 7)) };
+  const per = dash.data('periods'); return per.status === 'ok' ? per.data.find((p) => p.period === P()) : null;
+};
+const DMIN = '2025-10-06', DMAX = '2026-10-04';
+const iso = (t) => new Date(t).toISOString().slice(0, 10);
+const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+function drawPeriod() {
+  const box = $('#cb-period'), cur = RAW(), wrap = $('#cb-perwrap');
+  const mk = (label, on, fn) => { const b = el('button', '', label); b.type = 'button'; b.setAttribute('aria-pressed', String(on)); b.addEventListener('click', fn); return b; };
+  const lab = cur === 'custom' && state.custom ? dfm.format(day(state.custom.start)) + ' – ' + dfm.format(day(state.custom.end)) : 'Свой период';
+  box.replaceChildren(...PERIODS.map(([v, l]) => mk(l, v === cur, () => { state.calOpen = false; dash.setParams({ period: v }); })),
+    Object.assign(mk('📅 ' + lab, cur === 'custom', () => { state.calOpen = !state.calOpen; if (state.calOpen) openCal(); drawPeriod(); }), { title: 'Выбрать произвольный период на календаре' }));
+  const note = $('#cb-custnote');
+  note.hidden = cur !== 'custom' || !state.custom;
+  if (!note.hidden) { note.textContent = 'показатели — за ' + PRESET_DAYS[P()] / 7 + ' нед. (ближайший расчёт)'; note.title = 'Это демо: готовые расчёты есть только за 4, 12 и 26 недель. Для произвольного периода воронка, KPI и таблицы берутся за ближайший по длине расчёт, а график динамики строится точно по выбранным датам.'; }
+  wrap.querySelectorAll('.cb-cal').forEach((e) => e.remove());
+  if (state.calOpen) wrap.append(buildCal());
+}
+function openCal() {
+  const pr = periodRange(); const a = state.custom && RAW() === 'custom' ? state.custom.start : pr ? pr.start : DMIN, b = state.custom && RAW() === 'custom' ? state.custom.end : pr ? pr.end : DMAX;
+  state.cal = { a, b, hover: null, view: b.slice(0, 7) };
+}
+function buildCal() {
+  const c = state.cal, root = el('div', 'cb-cal'); root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Выбор периода');
+  const ms = el('div', 'cb-calms'); root.append(ms);
+  const addM = (off, left) => {
+    const [Y, M] = c.view.split('-').map(Number), d0 = new Date(Date.UTC(Y, M - 1 + off, 1)), y = d0.getUTCFullYear(), m = d0.getUTCMonth();
+    const m1 = el('div', 'cb-calm'), h = el('div', 'cb-calh');
+    const nav = (txt, delta, dis) => { const b = el('button', 'cb-calnav', txt); b.type = 'button'; b.disabled = dis; b.setAttribute('aria-label', delta < 0 ? 'Предыдущий месяц' : 'Следующий месяц'); b.addEventListener('click', () => { const v = new Date(Date.UTC(Y, M - 1 + delta, 1)); c.view = v.toISOString().slice(0, 7); drawPeriod(); }); return b; };
+    const prevOk = iso(Date.UTC(Y, M - 2, 1)).slice(0, 7) >= DMIN.slice(0, 7), nextOk = iso(Date.UTC(Y, M + 1, 1)).slice(0, 7) <= DMAX.slice(0, 7);
+    h.append(left ? nav('‹', -1, !prevOk) : el('span'), el('span', '', MONTHS[m] + ' ' + y), left ? el('span') : nav('›', 1, !nextOk));
+    const g = el('div', 'cb-calg'); ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].forEach((w) => g.append(el('span', 'cb-calw', w)));
+    const lead = (d0.getUTCDay() + 6) % 7; for (let i = 0; i < lead; i++) g.append(el('span'));
+    const n = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    for (let d = 1; d <= n; d++) {
+      const ds = iso(Date.UTC(y, m, d)), b = el('button', 'cb-cald', String(d)); b.type = 'button'; b.dataset.d = ds; b.disabled = ds < DMIN || ds > DMAX;
+      b.addEventListener('click', () => { if (!c.a || (c.a && c.b)) { c.a = ds; c.b = null; } else if (ds < c.a) { c.b = c.a; c.a = ds; } else c.b = ds; paintCal(root); });
+      b.addEventListener('mouseenter', () => { if (c.a && !c.b) { c.hover = ds; paintCal(root); } });
+      g.append(b);
+    }
+    m1.append(h, g); ms.append(m1);
+  };
+  addM(-1, true); addM(0, false);
+  const f = el('div', 'cb-calf'), sum = el('span', 'cb-calsum'), btns = el('div', 'cb-calbtns'), ok = el('button', 'ok', 'Применить'), no = el('button', '', 'Отмена');
+  ok.type = no.type = 'button'; ok.dataset.role = 'ok';
+  ok.addEventListener('click', () => { if (!(c.a && c.b)) return; state.custom = { start: c.a, end: c.b }; state.calOpen = false; dash.setParams({ period: 'custom' }); });
+  no.addEventListener('click', () => { state.calOpen = false; drawPeriod(); });
+  btns.append(no, ok); f.append(sum, btns); root.append(f);
+  root.addEventListener('mouseleave', () => { if (c.hover) { c.hover = null; paintCal(root); } });
+  paintCal(root); return root;
+}
+function paintCal(root) {
+  const c = state.cal, a = c.a, b = c.b || (c.hover && c.hover >= c.a ? c.hover : null);
+  root.querySelectorAll('.cb-cald').forEach((x) => {
+    const d = x.dataset.d, sel = d === a || (c.b || b) === d && b, inn = a && b && d > a && d < b;
+    x.classList.toggle('sel', !!(d === a || (b && d === b))); x.classList.toggle('s', d === a); x.classList.toggle('e', !!(b && d === b) || (d === a && !b)); x.classList.toggle('in', !!inn);
+  });
+  const sum = root.querySelector('.cb-calsum'), ok = root.querySelector('[data-role=ok]');
+  const L = c.a && c.b ? Math.round((+day(c.b) - +day(c.a)) / 864e5) + 1 : 0;
+  sum.textContent = c.a && c.b ? dfm.format(day(c.a)) + ' – ' + dfm.format(day(c.b)) + ' · ' + L + ' дн.' : c.a ? 'Выберите конец периода' : 'Выберите начало периода';
+  ok.disabled = !(c.a && c.b);
+}
+document.addEventListener('click', (e) => { if (state.calOpen && !e.composedPath().includes($('#cb-perwrap'))) { state.calOpen = false; drawPeriod(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.calOpen) { state.calOpen = false; drawPeriod(); } });
 const CH = () => dash.params().channel || 'all';
 const ready = (box, ids) => {
   const st = ids.map((i) => dash.data(i).status);
@@ -621,7 +714,7 @@ const seg = (box, opts, cur, name) => {
 };
 
 function drawHead() {
-  seg($('#cb-period'), PERIODS, P(), 'period');
+  drawPeriod();
   seg($('#cb-channel'), CHANNELS, CH(), 'channel');
   const rg = $('#cb-range'), lst = $('#cb-inlist'), btn = $('#cb-inbtn'), wrap = $('#cb-insight'), cnt = $('#cb-incnt');
   wrap.classList.toggle('open', !!state.insOpen); btn.setAttribute('aria-expanded', String(!!state.insOpen));
@@ -1063,8 +1156,8 @@ function drawDyn() {
   const W = box.clientWidth, H = 230; if (!W) return;
   const DAYMS = 864e5, wkAll = dash.data('dynamics').data, wkMax = d3.max(wkAll, (d) => String(d.week).slice(0, 10)), wkMin = d3.min(wkAll, (d) => String(d.week).slice(0, 10));
   const T0 = +day(wkMin), T1 = +day(wkMax), TMAX = T1 + 6 * DAYMS, MINSPAN = 6 * DAYMS;
-  const pr = dash.data('periods').data.find((x) => x.period === P()), dflt = pr ? [Math.max(T0, +day(pr.start)), Math.min(TMAX, +day(pr.end))] : [T0, T1];
-  if (state.winPer !== P()) { state.win = null; state.winPer = P(); }
+  const pr = periodRange(), dflt = pr ? [Math.max(T0, +day(pr.start)), Math.min(TMAX, +day(pr.end))] : [T0, T1];
+  if (state.winPer !== perKey()) { state.win = null; state.winPer = perKey(); }
   const win = state.win || dflt, span = win[1] - win[0], useDay = span <= 120 * DAYMS;
   const SRC = useDay ? 'dynamics_daily' : 'dynamics', KF = useDay ? 'date' : 'week'; box.dataset.source = SRC; { const h = box.closest('.cb-card').querySelector('h3'); if (h) h.title = 'Колесо мыши — приблизить или отдалить, перетаскивание — сдвиг, двойной клик — вернуть выбранный период. Показан период из фильтра; при приближении (до 120 дней) данные идут по дням.'; }
   const zoomTo = (c, sp) => { sp = Math.max(MINSPAN, sp); if (sp >= (T1 - T0) * .999) { state.win = [T0, T1]; return; } let a = c - sp / 2, b = c + sp / 2; if (a < T0) { a = T0; b = a + sp; } if (b > TMAX) { b = TMAX; a = b - sp; } state.win = [a, b]; };
@@ -1085,9 +1178,8 @@ function drawDyn() {
   labels.attr('x', ml - 6);
   const x = d3.scaleUtc([new Date(win[0]), new Date(win[1])], [ml, W - mr]);
   gy.selectAll('line').data(ticks).join('line').attr('x1', ml).attr('x2', W - mr).attr('y1', (d) => y(d)).attr('y2', (d) => y(d)).attr('stroke', (d) => (d === 0 ? 'var(--cds-chart-axis)' : 'var(--cds-chart-grid)')).attr('stroke-width', 1);
-  const per = dash.data('periods');
-  if (per.status === 'ok') {
-    const r = per.data.find((p) => p.period === P());
+  {
+    const r = periodRange();
     if (r) { const x0 = Math.max(ml, x(day(r.start))); state.mark = x(day(r.start)) > ml + 4 ? { x0, weeks: r.weeks } : null; } else state.mark = null;
   }
   const stepN = Math.max(1, Math.ceil(dates.length / Math.max(2, Math.floor((W - ml) / 64))));
