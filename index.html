@@ -604,6 +604,7 @@ const C0 = PAL[0], MUTED = 'var(--cds-chart-muted)', CRIT = 'var(--cb-coral)';
 
 const PERIODS = [['4w', '4 недели'], ['12w', '12 недель'], ['26w', '26 недель']];
 const CHANNELS = [['all', 'Все каналы'], ['sms', 'SMS'], ['email', 'Email'], ['push', 'Push']];
+const CHROW = (c) => (c === 'all' || c === 'total' ? 'Все' : CHNAME[c]);
 const CHNAME = { all: 'Все каналы', total: 'Все каналы', sms: 'SMS', email: 'Email', push: 'Push' };
 const STEPS = {
   total: ['Всего клиентов', 'client.status = "active" на конец периода'],
@@ -971,7 +972,7 @@ function drawAvail(all) {
       b.setAttribute('aria-pressed', String(state.combo.has(c))); b.title = 'Включить канал в связку';
       b.addEventListener('click', () => { if (state.combo.has(c)) { if (state.combo.size > 1) state.combo.delete(c); } else state.combo.add(c); drawAvail(state.availAll); });
       td0.append(b);
-    } else { const nm = el('span', 'cb-chname'), sw = el('span', 'cb-sw'); sw.style.background = CHC[c]; nm.append(sw, label); td0.append(nm); }
+    } else { const nm = el('span', 'cb-chname'), sw = el('span', 'cb-sw'); sw.style.background = CHC[c]; nm.append(sw, CHROW(c) === 'Все' ? 'Все' : label); td0.append(nm); }
     tr.append(td0);
     keys.forEach((k) => {
       const r = all.find((x) => x.channel === c && x.step_key === k), td = el('td', 'cb-mcell' + (k === 'consent' ? ' key' : ''));
@@ -1140,7 +1141,7 @@ function drawStructure() {
   head.append(el('th', '', 'Канал'), ...buckets.map(([, b]) => { const th = el('th', '', b); th.title = 'Клиентов, получивших ' + b + ' коммуникаций'; return th; }), thm, tho);
   hb.replaceChildren(head, ...chans.map((c) => {
     const ir = inten.find((x) => x.channel === c), mx = ir ? +ir.max_per_client : Infinity;
-    const tr = el('tr', c === 'total' ? 'cb-total' : ''), nm = el('td'), sw = el('span', 'cb-sw'); sw.style.background = CHC[c]; nm.append(sw, ' ', CHNAME[c]); tr.append(nm);
+    const tr = el('tr', c === 'total' ? 'cb-total' : ''), nm = el('td'), sw = el('span', 'cb-sw'); sw.style.background = CHC[c]; nm.append(sw, ' ', CHROW(c)); tr.append(nm);
     buckets.forEach(([bo, bl]) => {
       const r = data.find((x) => x.channel === c && +x.bucket_order === +bo), over = lo(bl) > mx, td = el('td', 'cb-mcell' + (+bo === 0 ? ' zero' : '') + (over ? ' over' : '') + (mx >= lo(bl) && mx <= hiOf(bl) ? ' mxb' : ''));
       if (r) { const bg = el('i'); bg.style.width = (+bo === 0 ? 0 : Math.min(100, 100 * r.share_pct / max)) + '%'; bg.style.background = CHC[c]; td.append(bg, cite(el('span', '', nf.format(+r.clients)), 'msg_distribution', 'clients', { period: P(), channel: c, bucket_order: bo }), el('br'), cite(el('small', 'cb-abs', pct(r.share_pct)), 'msg_distribution', 'share_pct', { period: P(), channel: c, bucket_order: bo })); td.title = nf.format(+r.clients) + ' клиентов' + (over ? ' · выше допустимого максимума' : ''); }
@@ -1250,7 +1251,7 @@ function drawTable() {
   const rows = dash.data('channels').data.filter((r) => r.period === P());
   const head = el('tr'); head.append(el('th', '', 'Канал'), ...cols.map(([f, l]) => { const th = el('th', '', l); if (TIP[f]) th.title = TIP[f]; return th; }));
   t.replaceChildren(head, ...(CH() === 'all' ? ['total', 'sms', 'email', 'push'] : [CH()]).map((c) => {
-    const r = rows.find((x) => x.channel === c), tr = el('tr', c === 'total' ? 'cb-total' : ''); { const td0 = el('td'), sw = el('span', 'cb-sw'); sw.style.background = CHC[c]; sw.style.borderRadius = '50%'; td0.append(sw, ' ', CHNAME[c]); tr.append(td0); }
+    const r = rows.find((x) => x.channel === c), tr = el('tr', c === 'total' ? 'cb-total' : ''); { const td0 = el('td'), sw = el('span', 'cb-sw'); sw.style.background = CHC[c]; sw.style.borderRadius = '50%'; td0.append(sw, ' ', CHROW(c)); tr.append(td0); }
     cols.forEach(([f, , p]) => {
       const td = el('td'); if (r) { const where = { period: P(), channel: c }; td.append(cite(el('span', '', nf.format(+r[f])), 'channels', f, where)); if (p) td.append(cite(el('span', 'cb-pct', pct(r[p])), 'channels', p, where)); }
       tr.append(td);
