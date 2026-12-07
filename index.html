@@ -430,10 +430,14 @@ body{background:var(--color-bg);color:var(--color-fg);font-family:var(--font-ant
 .cb-avt th.key,.cb-avt td.key{background:var(--cb-teal-soft)}
 .cb-avt th.key{color:var(--cb-teal)}
 .cb-avt .cb-mcell i{opacity:.28;left:3px}
-.cb-avt{table-layout:fixed;width:100%;min-width:40rem}
-.cb-avt th:first-child,.cb-avt td:first-child{width:11.5rem}
-.cb-avt th:not(:first-child),.cb-avt td:not(:first-child){width:calc((100% - 11.5rem)/6)}
-.cb-avt th{white-space:normal;overflow-wrap:anywhere}
+.cb-avt{table-layout:fixed;width:100%;min-width:34rem}
+.cb-avt td:first-child{white-space:normal}
+.cb-avt th,.cb-avt td{padding-inline:4px}
+.cb-avt th:first-child,.cb-avt td:first-child{padding-left:8px}
+.cb-avt th{overflow-wrap:normal;hyphens:none}
+.cb-avt th:first-child,.cb-avt td:first-child{width:9rem}
+.cb-avt th:not(:first-child),.cb-avt td:not(:first-child){width:calc((100% - 9rem)/6)}
+.cb-avt th{white-space:normal}
 @container (max-width:700px){.cb .cb-top{flex-wrap:wrap}.cb-insight{margin-left:0}}
 .cb-combo{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--color-border-line);padding-top:var(--cds-pad-sm);margin-top:var(--cds-pad-xs)}
 .cb-combohead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
@@ -555,21 +559,21 @@ body{background:var(--color-bg);color:var(--color-fg);font-family:var(--font-ant
    <div class="cb-dyn" id="cb-dyn" data-source="dynamics"></div>
   </div>
 
-  <div class="cb-card cb-c7" id="funnel-channels">
-    <div class="cb-chead"><h3>Доступность по каналам</h3><span class="cb-note">% от всей базы на конец периода</span></div>
-    <div class="cb-avn"><div class="cb-kv"><span class="cb-avnlab" id="cb-avnlab">Сколько каналов доступно клиенту</span></div><div class="cb-capbar cb-avbar" id="cb-avbar"></div><div class="cb-avlg" id="cb-avlg"></div></div>
-    <div class="cb-scroll"><table class="cb-avt" id="cb-avail"></table></div>
+  <div class="cb-card cb-c7" id="details">
+   <div class="cb-chead"><h3>Детализированные данные</h3><span class="cb-note">Единицы и %; база процента — в подсказке к колонке</span></div>
+   <div class="cb-scroll"><table id="cb-table"></table></div>
   </div>
  </div>
 
  <div class="cb-row">
+  <div class="cb-card cb-c6" id="funnel-channels">
+    <div class="cb-chead"><h3>Доступность по каналам</h3><span class="cb-note">% от всей базы на конец периода</span></div>
+    <div class="cb-avn"><div class="cb-kv"><span class="cb-avnlab" id="cb-avnlab">Сколько каналов доступно клиенту</span></div><div class="cb-capbar cb-avbar" id="cb-avbar"></div><div class="cb-avlg" id="cb-avlg"></div></div>
+    <div class="cb-scroll"><table class="cb-avt" id="cb-avail"></table></div>
+  </div>
   <div class="cb-card cb-c6" id="structure">
    <h3 id="cb-hist-note">Распределение количества коммуникаций на клиента</h3>
    <div class="cb-scroll"><table class="cb-dch" id="cb-hist"></table></div>
-  </div>
-  <div class="cb-card cb-c6" id="details">
-   <div class="cb-chead"><h3>Детализированные данные</h3><span class="cb-note">Единицы и %; база процента — в подсказке к колонке</span></div>
-   <div class="cb-scroll"><table id="cb-table"></table></div>
   </div>
  </div>
 
